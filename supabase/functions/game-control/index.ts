@@ -96,18 +96,25 @@ Deno.serve(async (req) => {
         .eq('id', game.id);
 
       if (settings) {
-        await admin
+        const baseSettings = {
+          reveal_timer_sec: Math.max(5, Math.min(120, Number(settings.revealTimerSec ?? 20))),
+          police_guess_timer_sec: Math.max(10, Math.min(120, Number(settings.policeGuessTimerSec ?? 30))),
+          discussion_timer_sec: Math.max(0, Math.min(180, Number(settings.discussionTimerSec ?? 0))),
+          auto_reveal: settings.autoReveal ?? true,
+          heartbeat_timeout_sec: settings.heartbeatTimeoutSec ?? 12,
+          reconnect_grace_sec: settings.reconnectGraceSec ?? 60,
+          video_mode: 'voice_only',
+        };
+        const { error: sfxErr } = await admin
           .from('game_settings')
           .update({
-            reveal_timer_sec: settings.revealTimerSec ?? 20,
-            police_guess_timer_sec: settings.policeGuessTimerSec ?? 30,
-            discussion_timer_sec: settings.discussionTimerSec ?? 0,
-            auto_reveal: settings.autoReveal ?? true,
-            heartbeat_timeout_sec: settings.heartbeatTimeoutSec ?? 12,
-            reconnect_grace_sec: settings.reconnectGraceSec ?? 60,
-            video_mode: 'voice_only',
+            ...baseSettings,
+            sound_effects_enabled: settings.soundEffectsEnabled ?? true,
           })
           .eq('game_id', game.id);
+        if (sfxErr) {
+          await admin.from('game_settings').update(baseSettings).eq('game_id', game.id);
+        }
       }
 
       const snapshot = await buildRoomSnapshot(admin, roomId);

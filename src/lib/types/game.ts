@@ -73,6 +73,7 @@ export interface GameSettings {
   policeGuessTimerSec: number;
   discussionTimerSec: number;
   autoReveal: boolean;
+  soundEffectsEnabled?: boolean;
   audioMode: AudioMode;
   heartbeatTimeoutSec: number;
   reconnectGraceSec: number;

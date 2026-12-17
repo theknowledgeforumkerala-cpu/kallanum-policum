@@ -31,9 +31,17 @@ class StationeryAudio {
   constructor() {
     this.ctx = null;
     this.enabled = true;
+    this.hostEnabled = true;
     this.paperEnabled = true;
     this.sfxEnabled = true;
     this.notifEnabled = true;
+  }
+
+  canPlay(kind: 'paper' | 'sfx' | 'notif' = 'sfx') {
+    if (!this.enabled || !this.hostEnabled) return false;
+    if (kind === 'paper') return this.paperEnabled;
+    if (kind === 'notif') return this.notifEnabled;
+    return this.sfxEnabled;
   }
 
   init() {
@@ -75,37 +83,57 @@ class StationeryAudio {
   }
 
   playClose() {
-    if (!this.paperEnabled) return;
+    if (!this.canPlay('paper')) return;
     this.burst(0.14, 2100, 0.15);
     setTimeout(() => this.burst(0.11, 1500, 0.11), 150);
   }
 
   playShake() {
-    if (!this.paperEnabled) return;
+    if (!this.canPlay('paper')) return;
     for (let i = 0; i < 5; i++) {
       setTimeout(() => this.burst(0.085, 2400 + Math.random() * 700, 0.1), i * 105);
     }
   }
 
   playDrop() {
-    if (!this.paperEnabled) return;
+    if (!this.canPlay('paper')) return;
     this.burst(0.08, 650, 0.16, 'lowpass');
     setTimeout(() => this.burst(0.06, 950, 0.12, 'lowpass'), 65);
     setTimeout(() => this.burst(0.09, 1300, 0.09, 'bandpass'), 135);
   }
 
   playPick() {
-    if (!this.paperEnabled) return;
+    if (!this.canPlay('paper')) return;
     this.burst(0.09, 2700, 0.12);
   }
 
   playPen() {
-    if (!this.paperEnabled) return;
+    if (!this.canPlay('paper')) return;
     this.burst(0.055, 3900, 0.045, 'highpass');
   }
 
+  playTap() {
+    if (!this.canPlay('sfx')) return;
+    this.burst(0.032, 2600, 0.045, 'bandpass');
+  }
+
+  playTick() {
+    if (!this.canPlay('sfx')) return;
+    this.burst(0.04, 1400, 0.06, 'sine');
+  }
+
+  playLock() {
+    if (!this.canPlay('sfx')) return;
+    this.playChime(true);
+  }
+
+  playUnfold() {
+    if (!this.canPlay('paper')) return;
+    this.burst(0.11, 1950, 0.11, 'bandpass');
+  }
+
   playChime(ok = true) {
-    if (!this.enabled || !this.sfxEnabled) return;
+    if (!this.canPlay('sfx')) return;
     try {
       this.init();
       if (!this.ctx) return;
@@ -128,7 +156,7 @@ class StationeryAudio {
   }
 
   playVictory() {
-    if (!this.enabled || !this.sfxEnabled) return;
+    if (!this.canPlay('sfx')) return;
     try {
       this.init();
       if (!this.ctx) return;
@@ -150,7 +178,7 @@ class StationeryAudio {
   }
 
   playNotification() {
-    if (!this.enabled || !this.notifEnabled) return;
+    if (!this.canPlay('notif')) return;
     this.burst(0.09, 1600, 0.09, 'sine');
   }
 }
@@ -254,10 +282,28 @@ const StationeryStyles = () => (
     .animate-pen { animation: penGlide 0.4s ease-in-out infinite; }
 
     @keyframes slideUpPage {
-      0% { transform: translateY(20px); opacity: 0; }
-      100% { transform: translateY(0); opacity: 1; }
+      0% { transform: translateY(16px) scale(0.985); opacity: 0; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
     }
-    .animate-page { animation: slideUpPage 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .animate-page { animation: slideUpPage 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float-slow { animation: floatSlow 3.6s ease-in-out infinite; }
+
+    @keyframes countdownPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    .animate-countdown-pulse { animation: countdownPulse 0.9s ease-in-out infinite; }
+
+    .btn-tactile {
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, opacity 180ms ease;
+    }
+    .btn-tactile:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn-tactile:active:not(:disabled) { transform: scale(0.97); }
   `}</style>
 );
 
@@ -384,6 +430,7 @@ export default function StationeryGame() {
   const [revealTimerSec, setRevealTimerSec] = useState(20);
   const [policeGuessTimerSec, setPoliceGuessTimerSec] = useState(30);
   const [autoReveal, setAutoReveal] = useState(true);
+  const [hostSoundEffects, setHostSoundEffects] = useState(true);
   const [manglishInput, setManglishInput] = useState('');
   const [customPoints, setCustomPoints] = useState(500);
   const [customRoles, setCustomRoles] = useState<Array<{ id: string; name: string; ml: string; points: number }>>([]);
@@ -396,6 +443,8 @@ export default function StationeryGame() {
   const [mobileLedgerTab, setMobileLedgerTab] = useState<'round' | 'leaderboard'>('round');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const lastRoundIdRef = useRef<string | null>(null);
+  const prevFoldStateRef = useRef<string | null>(null);
+  const prevPhaseRef = useRef<string | null>(null);
   const prevHostMutedRef = useRef<boolean>(false);
   const prevGameStatusRef = useRef<string | null>(null);
   const refreshTimerRef = useRef<number | null>(null);
@@ -407,8 +456,26 @@ export default function StationeryGame() {
     audio.sfxEnabled = soundSettings.gameSfx;
     audio.notifEnabled = soundSettings.notificationSounds;
     audio.enabled = soundSettings.gameSfx || soundSettings.paperSounds || soundSettings.notificationSounds;
+    audio.hostEnabled = snapshot?.settings?.soundEffectsEnabled ?? hostSoundEffects;
     saveSoundSettings(soundSettings);
-  }, [soundSettings]);
+  }, [hostSoundEffects, snapshot?.settings?.soundEffectsEnabled, soundSettings]);
+
+  // Synchronized sound effects across all players on phase & fold transitions
+  useEffect(() => {
+    const fold = snapshot?.currentRound?.foldState ?? null;
+    const phase = snapshot?.currentRound?.phase ?? null;
+    if (fold && fold !== prevFoldStateRef.current) {
+      if (fold === 'folded') audio.playClose();
+      else if (fold === 'shaken') audio.playShake();
+      else if (fold === 'dropped') audio.playDrop();
+    }
+    if (phase && phase !== prevPhaseRef.current) {
+      if (phase === 'public_reveal') audio.playUnfold();
+      else if (phase === 'police_guess') audio.playChime(true);
+    }
+    prevFoldStateRef.current = fold;
+    prevPhaseRef.current = phase;
+  }, [snapshot?.currentRound?.foldState, snapshot?.currentRound?.phase]);
 
   // Auto-restore room session on page refresh so players stay in their room
   useEffect(() => {
@@ -940,7 +1007,8 @@ export default function StationeryGame() {
   const handleSaveHostConfig = async (
     nextRoleIds = selectedRoleIds,
     nextCycles = cycles,
-    nextMaxPlayers = maxPlayersInput
+    nextMaxPlayers = maxPlayersInput,
+    nextHostSound = hostSoundEffects
   ) => {
     if (!snapshot || !memberId || !isHost) return;
     setErrorMsg(null);
@@ -957,6 +1025,7 @@ export default function StationeryGame() {
           revealTimerSec,
           policeGuessTimerSec,
           autoReveal,
+          soundEffectsEnabled: nextHostSound,
         },
       });
       setSnapshot(updated);
@@ -1141,7 +1210,7 @@ export default function StationeryGame() {
           </p>
 
           <div className="mt-8 flex items-center justify-center lg:justify-start">
-            <div className="relative flex items-center justify-center">
+            <div className="relative flex items-center justify-center animate-float-slow">
               <div className="w-24 sm:w-28 bg-[#FFFDF7] rounded-2xl border border-[#1F2D3D]/15 p-2.5 paper-card-shadow -rotate-6 -mr-3 flex flex-col items-center">
                 <CharacterIllustration roleId="police" roleName="Police" size="md" />
                 <span className="font-hand text-base font-bold text-[#2F6F73] mt-1">Police</span>
@@ -2171,13 +2240,43 @@ export default function StationeryGame() {
           </div>
 
           <div className="flex items-center gap-2">
+            {isHost && snapshot && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = !(snapshot.settings?.soundEffectsEnabled ?? hostSoundEffects);
+                  setHostSoundEffects(nextVal);
+                  audio.hostEnabled = nextVal;
+                  if (nextVal) audio.playTap();
+                  void handleSaveHostConfig(selectedRoleIds, cycles, maxPlayersInput, nextVal);
+                }}
+                className={`px-2.5 py-1 rounded-full border text-[10px] font-extrabold flex items-center gap-1 btn-tactile ${
+                  (snapshot.settings?.soundEffectsEnabled ?? hostSoundEffects)
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-[#B84A39]/10 border-[#B84A39]/25 text-[#B84A39]'
+                }`}
+                title="Host Control: Enable/Disable Room Sound Effects"
+              >
+                {(snapshot.settings?.soundEffectsEnabled ?? hostSoundEffects) ? (
+                  <Volume2 className="w-3 h-3" />
+                ) : (
+                  <VolumeX className="w-3 h-3" />
+                )}
+                <span className="hidden sm:inline">
+                  {(snapshot.settings?.soundEffectsEnabled ?? hostSoundEffects) ? 'Room SFX On' : 'Room SFX Off'}
+                </span>
+              </button>
+            )}
             <span className="px-2.5 py-1 rounded-full bg-[#1F2D3D]/10 text-[#1F2D3D] text-[11px] font-bold">
               {activeMembers.length}P
             </span>
             <button
               type="button"
-              onClick={() => setShowSoundModal(true)}
-              className="p-2 rounded-full bg-[#F7F1E1] border border-[#1F2D3D]/15 text-[#1F2D3D] hover:bg-[#EFE7D3] transition"
+              onClick={() => {
+                audio.playTap();
+                setShowSoundModal(true);
+              }}
+              className="p-2 rounded-full bg-[#F7F1E1] border border-[#1F2D3D]/15 text-[#1F2D3D] hover:bg-[#EFE7D3] btn-tactile"
               title="Sound Settings"
               aria-label="Sound Settings"
             >
@@ -2422,6 +2521,22 @@ export default function StationeryGame() {
                 disabled={!isHost || isCountdownLocked}
                 checked={autoReveal}
                 onChange={(e) => setAutoReveal(e.target.checked)}
+                className="accent-[#2F6F73] w-4 h-4"
+              />
+            </label>
+
+            <label className="flex items-center justify-between text-xs font-bold text-[#1F2D3D] cursor-pointer rounded-xl bg-[#F7F1E1]/80 border border-[#1F2D3D]/10 px-3 py-2">
+              <span>Room Sound Effects (Host Control)</span>
+              <input
+                type="checkbox"
+                disabled={!isHost || isCountdownLocked}
+                checked={hostSoundEffects}
+                onChange={(e) => {
+                  const val = e.target.checked;
+                  setHostSoundEffects(val);
+                  audio.hostEnabled = val;
+                  if (val) audio.playTap();
+                }}
                 className="accent-[#2F6F73] w-4 h-4"
               />
             </label>
