@@ -187,6 +187,10 @@ const StationeryStyles = () => (
     .font-ml { font-family: 'Noto Sans Malayalam', 'Plus Jakarta Sans', sans-serif; }
     .font-hand { font-family: 'Caveat', cursive; }
 
+    @media (min-width: 1024px) {
+      html { font-size: 18.5px; }
+    }
+
     .cream-paper {
       background-color: #F7F1E1;
       background-image:
@@ -1025,7 +1029,7 @@ export default function StationeryGame() {
   // 5. PAGE RENDERERS
   // ============================================================================
   const renderHome = () => (
-    <div className="flex-1 w-full max-w-5xl mx-auto px-4 py-6 lg:py-10 flex flex-col justify-between animate-page">
+    <div className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-4 lg:py-6 flex flex-col justify-between animate-page">
       <div className="flex items-center justify-between mb-6">
         <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 shadow-sm">
           <span className="w-7 h-7 rounded-full bg-[#2F6F73] text-white text-xs font-extrabold flex items-center justify-center">
@@ -1057,11 +1061,11 @@ export default function StationeryGame() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-auto">
         <div className="lg:col-span-6 text-center lg:text-left">
-          <div className="flex justify-center lg:justify-start mb-4">
+          <div className="flex justify-center lg:justify-start mb-3">
             <img
               src="/assets/logo.png"
               alt="Kallanum Policum — The Nostalgia Party Game"
-              className="w-40 sm:w-48 h-auto object-contain rounded-2xl mix-blend-multiply"
+              className="w-44 sm:w-52 h-auto object-contain rounded-2xl mix-blend-multiply"
             />
           </div>
           <p className="mt-2 text-sm text-[#1F2D3D]/70 max-w-md mx-auto lg:mx-0 leading-relaxed">
