@@ -1,5 +1,5 @@
-import { useState, type ChangeEvent } from 'react';
-import { Camera, Trash2, CheckCircle2, ScanFace } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Camera, Trash2, CheckCircle2, ScanFace, ImagePlus, Aperture, X } from 'lucide-react';
 
 interface SelfieAvatarStudioProps {
   displayName: string;
@@ -13,6 +13,30 @@ export function SelfieAvatarStudio({
   onSaveAvatar,
 }: SelfieAvatarStudioProps) {
   const [consent, setConsent] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const stopCamera = () => {
+    if (streamRef.current) {
+      for (const track of streamRef.current.getTracks()) {
+        track.stop();
+      }
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        for (const track of streamRef.current.getTracks()) {
+          track.stop();
+        }
+      }
+    };
+  }, []);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -25,6 +49,46 @@ export function SelfieAvatarStudio({
       }
     };
     reader.readAsDataURL(file);
+  };
+
+  const openLiveCamera = async () => {
+    if (!consent) return;
+    setCameraError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Live camera not supported in this browser. Use Upload / Gallery.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } },
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      });
+    } catch {
+      setCameraError('Camera permission denied or unavailable.');
+    }
+  };
+
+  const capturePhoto = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const canvas = document.createElement('canvas');
+    const size = Math.min(video.videoWidth || 480, video.videoHeight || 480);
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const sx = ((video.videoWidth || size) - size) / 2;
+    const sy = ((video.videoHeight || size) - size) / 2;
+    ctx.drawImage(video, sx, sy, size, size, 0, 0, size, size);
+    onSaveAvatar(canvas.toDataURL('image/jpeg', 0.85));
+    stopCamera();
   };
 
   return (
@@ -73,23 +137,40 @@ export function SelfieAvatarStudio({
             <span>I consent to using my selfie to generate my 3D game avatar.</span>
           </label>
 
-          <label
-            className={`w-full inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition ${
-              consent
-                ? 'bg-gradient-to-b from-[#F3DC9B] to-[#C6922C] text-[#2B1B12] cursor-pointer shadow hover:brightness-105'
-                : 'bg-[#EDE0C8]/85 text-[#2B1B12]/70 cursor-not-allowed'
-            }`}
-          >
-            <Camera className="w-4 h-4" />
-            Upload Selfie
-            <input
-              type="file"
-              accept="image/*"
+          <div className="flex flex-wrap gap-2">
+            {/* Native Camera + Gallery picker on mobile/desktop */}
+            <label
+              className={`flex-1 min-w-[130px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition ${
+                consent
+                  ? 'bg-gradient-to-b from-[#F3DC9B] to-[#C6922C] text-[#2B1B12] cursor-pointer shadow hover:brightness-105'
+                  : 'bg-[#EDE0C8]/85 text-[#2B1B12]/70 cursor-not-allowed'
+              }`}
+            >
+              <ImagePlus className="w-4 h-4" />
+              Camera / Gallery
+              <input
+                type="file"
+                accept="image/*"
+                disabled={!consent}
+                onChange={handleFileChange}
+                className="hidden"
+              />
+            </label>
+
+            {/* Live Webcam / Front-Camera Capture */}
+            <button
+              type="button"
               disabled={!consent}
-              onChange={handleFileChange}
-              className="hidden"
-            />
-          </label>
+              onClick={openLiveCamera}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#C6922C]/50 bg-[#2B1B12] px-3 py-2 text-xs font-bold text-[#F3C86A] hover:border-[#F3C86A] disabled:opacity-40"
+            >
+              <Camera className="w-4 h-4" />
+              Take Photo
+            </button>
+          </div>
+
+          {cameraError && <p className="text-[11px] text-rose-400">{cameraError}</p>}
+
           {avatarUrl && (
             <span className="inline-flex items-center gap-1 text-xs text-emerald-400 font-semibold">
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -98,6 +179,36 @@ export function SelfieAvatarStudio({
           )}
         </div>
       </div>
+
+      {cameraOpen && (
+        <div className="rounded-xl border border-[#F3C86A]/50 bg-[#2B1B12] p-3 space-y-2.5 animate-fade-slide">
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className="w-full max-h-56 rounded-lg object-cover bg-black"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={stopCamera}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#C6922C]/40 px-3 py-1.5 text-xs font-semibold text-[#EDE0C8]"
+            >
+              <X className="w-3.5 h-3.5" />
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={capturePhoto}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-b from-[#F3C86A] to-[#C6922C] px-4 py-1.5 text-xs font-bold text-[#2B1B12]"
+            >
+              <Aperture className="w-4 h-4" />
+              Capture Selfie
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

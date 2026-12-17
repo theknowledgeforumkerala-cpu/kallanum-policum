@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { User, Home, KeyRound, PlusCircle, LogIn, HelpCircle, BookOpen, Globe } from 'lucide-react';
+import { User, Home, KeyRound, PlusCircle, LogIn, HelpCircle, BookOpen, Globe, LogOut } from 'lucide-react';
 import { ML } from '@/lib/i18n/ml';
 import { SupabaseTransport } from '@/lib/transport/supabaseTransport';
 import { LocalDevTransport } from '@/lib/transport/localDevTransport';
@@ -22,6 +22,36 @@ function createTransport(): GameTransport {
   return new SupabaseTransport();
 }
 
+const SESSION_STORAGE_KEY = 'kallanum_active_session';
+
+function saveRoomSession(roomCode: string, memberId: string, displayName: string) {
+  try {
+    window.localStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({ roomCode, memberId, displayName })
+    );
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+function loadRoomSession(): { roomCode: string; memberId: string; displayName: string } | null {
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearRoomSession() {
+  try {
+    window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
 export function App() {
   const transport = useMemo(() => createTransport(), []);
   const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
@@ -33,7 +63,30 @@ export function App() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
+  const [restoringSession, setRestoringSession] = useState(() => Boolean(loadRoomSession()));
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Restore active room session across page refreshes until user explicitly clicks Exit Room
+  useEffect(() => {
+    const saved = loadRoomSession();
+    if (!saved) {
+      setRestoringSession(false);
+      return;
+    }
+    setDisplayName(saved.displayName);
+    transport
+      .joinRoom({ roomCode: saved.roomCode, displayName: saved.displayName })
+      .then((res) => {
+        setSnapshot(res.snapshot);
+        setMemberId(res.memberId);
+      })
+      .catch(() => {
+        clearRoomSession();
+      })
+      .finally(() => {
+        setRestoringSession(false);
+      });
+  }, [transport]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -69,6 +122,7 @@ export function App() {
     }
     void runAction('create', async () => {
       const res = await transport.createRoom({ roomName, displayName });
+      saveRoomSession(res.roomCode, res.memberId, displayName.trim());
       setSnapshot(res.snapshot);
       setMemberId(res.memberId);
     });
@@ -80,13 +134,23 @@ export function App() {
       return;
     }
     void runAction('join', async () => {
+      const code = joinCode.trim().toUpperCase();
       const res = await transport.joinRoom({
-        roomCode: joinCode.trim().toUpperCase(),
+        roomCode: code,
         displayName,
       });
+      saveRoomSession(code, res.memberId, displayName.trim());
       setSnapshot(res.snapshot);
       setMemberId(res.memberId);
     });
+  };
+
+  const handleExitRoom = () => {
+    clearRoomSession();
+    setSnapshot(null);
+    setMemberId(null);
+    setMySecretRole(null);
+    setErrorMsg(null);
   };
 
   const handleTurnAction = (action: TurnAction) => {
@@ -146,7 +210,7 @@ export function App() {
               </div>
             )}
 
-            {loadingAction === 'create' || loadingAction === 'join' ? (
+            {restoringSession || loadingAction === 'create' || loadingAction === 'join' ? (
               <RoomSkeleton />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
@@ -299,6 +363,14 @@ export function App() {
                   {me.displayName} {isHost ? '👑' : ''}
                 </span>
               )}
+              <button
+                type="button"
+                onClick={handleExitRoom}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#9B2226]/70 bg-[#9B2226]/25 px-3 py-1.5 text-xs font-bold text-[#F6EFE2] hover:bg-[#9B2226]/50"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Exit Room
+              </button>
             </div>
           </div>
         </header>
