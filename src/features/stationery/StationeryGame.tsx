@@ -3,7 +3,8 @@ import React, { useState, useEffect } from 'react';
 import {
   Plus, Minus, Copy, Check, Mic, MicOff, Video, VideoOff,
   Volume2, VolumeX, Shield, Crown, ChevronRight, BookOpen,
-  CheckCircle2, XCircle, Clock, RotateCcw, Lock, Share2, QrCode, Trophy
+  CheckCircle2, XCircle, Clock, RotateCcw, Lock, Share2, QrCode, Trophy,
+  UserCheck, EyeOff, ScrollText, Search, Scale, Feather, Stethoscope, Award, Compass
 } from 'lucide-react';
 
 // ============================================================================
@@ -107,22 +108,55 @@ const audio = new StationeryAudio();
 // ============================================================================
 // 2. DATA, ROLES, MANGLISH SUGGESTIONS & INITIAL PLAYERS
 // ============================================================================
+const RoleBadgeIcon = ({ id, className = 'w-4 h-4' }) => {
+  switch (id) {
+    case 'police':
+      return <Shield className={className} />;
+    case 'thief':
+      return <EyeOff className={className} />;
+    case 'king':
+    case 'queen':
+    case 'prince':
+      return <Crown className={className} />;
+    case 'minister':
+      return <ScrollText className={className} />;
+    case 'soldier':
+    case 'guard':
+      return <Award className={className} />;
+    case 'detective':
+      return <Search className={className} />;
+    case 'teacher':
+      return <BookOpen className={className} />;
+    case 'merchant':
+      return <Scale className={className} />;
+    case 'poet':
+      return <Feather className={className} />;
+    case 'doctor':
+      return <Stethoscope className={className} />;
+    case 'farmer':
+    case 'baker':
+      return <Compass className={className} />;
+    default:
+      return <UserCheck className={className} />;
+  }
+};
+
 const ROLE_LIBRARY = [
-  { id: 'police', name: 'Police', ml: 'പോലീസ്', points: 100, icon: '👮', color: '#1F2D3D', mandatory: true },
-  { id: 'thief', name: 'Thief', ml: 'കള്ളൻ', points: 0, icon: '🕵️', color: '#B84A39', mandatory: true },
-  { id: 'king', name: 'King', ml: 'രാജാവ്', points: 1000, icon: '👑', color: '#C9972C', mandatory: false },
-  { id: 'queen', name: 'Queen', ml: 'റാണി', points: 800, icon: '👸', color: '#B84A39', mandatory: false },
-  { id: 'minister', name: 'Minister', ml: 'മന്ത്രി', points: 500, icon: '📜', color: '#2F6F73', mandatory: false },
-  { id: 'soldier', name: 'Soldier', ml: 'പട്ടാളം', points: 300, icon: '🛡️', color: '#1F2D3D', mandatory: false },
-  { id: 'guard', name: 'Guard', ml: 'കാവൽക്കാരൻ', points: 250, icon: '⚔️', color: '#5A6570', mandatory: false },
-  { id: 'detective', name: 'Detective', ml: 'ഡിറ്റക്ടീവ്', points: 400, icon: '🔍', color: '#2F6F73', mandatory: false },
-  { id: 'teacher', name: 'Teacher', ml: 'മാഷ്', points: 350, icon: '📚', color: '#2F6F73', mandatory: false },
-  { id: 'merchant', name: 'Merchant', ml: 'വ്യാപാരി', points: 200, icon: '⚖️', color: '#C9972C', mandatory: false },
-  { id: 'farmer', name: 'Farmer', ml: 'കർഷകൻ', points: 150, icon: '🌾', color: '#4A6741', mandatory: false },
-  { id: 'prince', name: 'Prince', ml: 'രാജകുമാരൻ', points: 600, icon: '🤴', color: '#C9972C', mandatory: false },
-  { id: 'poet', name: 'Poet', ml: 'കവി', points: 180, icon: '✒️', color: '#1F2D3D', mandatory: false },
-  { id: 'doctor', name: 'Doctor', ml: 'വൈദ്യൻ', points: 450, icon: '🩺', color: '#2F6F73', mandatory: false },
-  { id: 'baker', name: 'Baker', ml: 'അപ്പക്കാരൻ', points: 120, icon: '🥖', color: '#B84A39', mandatory: false },
+  { id: 'police', name: 'Police', ml: 'പോലീസ്', points: 100, icon: 'PL', color: '#1F2D3D', mandatory: true },
+  { id: 'thief', name: 'Thief', ml: 'കള്ളൻ', points: 0, icon: 'TH', color: '#B84A39', mandatory: true },
+  { id: 'king', name: 'King', ml: 'രാജാവ്', points: 1000, icon: 'KG', color: '#C9972C', mandatory: false },
+  { id: 'queen', name: 'Queen', ml: 'റാണി', points: 800, icon: 'QN', color: '#B84A39', mandatory: false },
+  { id: 'minister', name: 'Minister', ml: 'മന്ത്രി', points: 500, icon: 'MN', color: '#2F6F73', mandatory: false },
+  { id: 'soldier', name: 'Soldier', ml: 'പട്ടാളം', points: 300, icon: 'SL', color: '#1F2D3D', mandatory: false },
+  { id: 'guard', name: 'Guard', ml: 'കാവൽക്കാരൻ', points: 250, icon: 'GD', color: '#5A6570', mandatory: false },
+  { id: 'detective', name: 'Detective', ml: 'ഡിറ്റക്ടീവ്', points: 400, icon: 'DT', color: '#2F6F73', mandatory: false },
+  { id: 'teacher', name: 'Teacher', ml: 'മാഷ്', points: 350, icon: 'TC', color: '#2F6F73', mandatory: false },
+  { id: 'merchant', name: 'Merchant', ml: 'വ്യാപാരി', points: 200, icon: 'MR', color: '#C9972C', mandatory: false },
+  { id: 'farmer', name: 'Farmer', ml: 'കർഷകൻ', points: 150, icon: 'FM', color: '#4A6741', mandatory: false },
+  { id: 'prince', name: 'Prince', ml: 'രാജകുമാരൻ', points: 600, icon: 'PR', color: '#C9972C', mandatory: false },
+  { id: 'poet', name: 'Poet', ml: 'കവി', points: 180, icon: 'PT', color: '#1F2D3D', mandatory: false },
+  { id: 'doctor', name: 'Doctor', ml: 'വൈദ്യൻ', points: 450, icon: 'DR', color: '#2F6F73', mandatory: false },
+  { id: 'baker', name: 'Baker', ml: 'അപ്പക്കാരൻ', points: 120, icon: 'BK', color: '#B84A39', mandatory: false },
 ];
 
 const MANGLISH_MAP = {
@@ -138,24 +172,24 @@ const MANGLISH_MAP = {
 };
 
 const INITIAL_PLAYERS = [
-  { id: 'p1', name: 'Muhammed', avatar: '🧑‍🦱', isHost: true, isMe: true, mic: true, cam: true, score: 0 },
-  { id: 'p2', name: 'Nihal', avatar: '🧔', isHost: false, isMe: false, mic: true, cam: true, score: 0 },
-  { id: 'p3', name: 'Ameen', avatar: '😎', isHost: false, isMe: false, mic: false, cam: true, score: 0 },
-  { id: 'p4', name: 'Salman', avatar: '🧑‍🎓', isHost: false, isMe: false, mic: true, cam: false, score: 0 },
+  { id: 'p1', name: 'Muhammed', avatar: 'MU', isHost: true, isMe: true, mic: true, cam: true, score: 0 },
+  { id: 'p2', name: 'Nihal', avatar: 'NI', isHost: false, isMe: false, mic: true, cam: true, score: 0 },
+  { id: 'p3', name: 'Ameen', avatar: 'AM', isHost: false, isMe: false, mic: false, cam: true, score: 0 },
+  { id: 'p4', name: 'Salman', avatar: 'SA', isHost: false, isMe: false, mic: true, cam: false, score: 0 },
 ];
 
 const EXTRA_NAMES = [
-  { name: 'Fathima', avatar: '🧕' },
-  { name: 'Rashid', avatar: '👨‍💼' },
-  { name: 'Zainab', avatar: '👩‍🎨' },
-  { name: 'Anas', avatar: '🧑' },
-  { name: 'Ayesha', avatar: '👩' },
-  { name: 'Farhan', avatar: '👨‍🔧' },
-  { name: 'Sana', avatar: '👧' },
-  { name: 'Bilal', avatar: '👦' },
-  { name: 'Hiba', avatar: '👩‍🏫' },
-  { name: 'Riyan', avatar: '🧒' },
-  { name: 'Noora', avatar: '👱‍♀️' },
+  { name: 'Fathima', avatar: 'FA' },
+  { name: 'Rashid', avatar: 'RA' },
+  { name: 'Zainab', avatar: 'ZA' },
+  { name: 'Anas', avatar: 'AN' },
+  { name: 'Ayesha', avatar: 'AY' },
+  { name: 'Farhan', avatar: 'FH' },
+  { name: 'Sana', avatar: 'SN' },
+  { name: 'Bilal', avatar: 'BI' },
+  { name: 'Hiba', avatar: 'HI' },
+  { name: 'Riyan', avatar: 'RI' },
+  { name: 'Noora', avatar: 'NO' },
 ];
 
 // ============================================================================
@@ -744,7 +778,7 @@ export default function App() {
                       key={rid}
                       className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F7F1E1] border border-[#1F2D3D]/15 text-[#1F2D3D]"
                     >
-                      <span>{r?.icon}</span> {r?.name}
+                      <RoleBadgeIcon id={r?.id} className="w-3.5 h-3.5" /> {r?.name}
                     </span>
                   );
                 })}
@@ -1132,7 +1166,9 @@ export default function App() {
             </div>
           ) : (
             <div className="animate-unfold">
-              <div className="text-6xl mb-2">{myRole?.icon}</div>
+              <div className="flex justify-center mb-3 text-[#1F2D3D]">
+                <RoleBadgeIcon id={myRole?.id} className="w-12 h-12" />
+              </div>
               <h2 className="text-2xl font-extrabold text-[#1F2D3D]">{myRole?.name}</h2>
               {myRole?.ml && <div className="font-ml text-xs font-bold text-[#B84A39] mt-0.5">{myRole.ml}</div>}
               <div className="inline-block mt-2 px-3.5 py-1 rounded-full bg-[#C9972C]/15 text-[#1F2D3D] text-xs font-extrabold">
@@ -1236,7 +1272,9 @@ export default function App() {
               </div>
               {isOpen ? (
                 <div className="animate-unfold py-1">
-                  <div className="text-4xl mb-1">{role?.icon}</div>
+                  <div className="flex justify-center mb-1.5 text-[#1F2D3D]">
+                    <RoleBadgeIcon id={role?.id} className="w-8 h-8" />
+                  </div>
                   <div className="text-sm font-extrabold text-[#1F2D3D]">{role?.name}</div>
                   <div className="text-[11px] font-bold text-[#2F6F73] mt-0.5">
                     {role?.id === 'police'
