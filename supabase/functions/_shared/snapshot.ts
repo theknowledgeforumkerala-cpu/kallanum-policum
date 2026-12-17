@@ -168,6 +168,7 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
       removedAt: m.removed_at,
       removalReason: m.removal_reason,
       isHostMuted: Boolean(m.is_host_muted),
+      avatarUrl: m.player_profiles?.avatar_config?.avatarUrl ?? null,
     })),
     roles: (rolesRaw ?? []).map((r) => ({
       id: r.id,

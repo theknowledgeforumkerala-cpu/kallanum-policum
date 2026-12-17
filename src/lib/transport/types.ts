@@ -44,12 +44,12 @@ export interface RoomSnapshot {
 }
 
 export interface GameTransport {
-  createRoom(input: { roomName: string; displayName: string; maxPlayers?: number; nowMs?: number }): Promise<{
+  createRoom(input: { roomName: string; displayName: string; avatarUrl?: string | null; maxPlayers?: number; nowMs?: number }): Promise<{
     roomCode: string;
     memberId: string;
     snapshot: RoomSnapshot;
   }>;
-  joinRoom(input: { roomCode: string; displayName: string; profileId?: string; nowMs?: number }): Promise<{
+  joinRoom(input: { roomCode: string; displayName: string; avatarUrl?: string | null; profileId?: string; nowMs?: number }): Promise<{
     memberId: string;
     snapshot: RoomSnapshot;
   }>;

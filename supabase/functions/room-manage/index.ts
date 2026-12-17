@@ -59,22 +59,28 @@ Deno.serve(async (req) => {
       .eq('auth_user_id', userData.user.id)
       .maybeSingle();
 
+    const avatarUrl =
+      typeof body.avatarUrl === 'string' && body.avatarUrl.startsWith('data:image/')
+        ? body.avatarUrl.slice(0, 60000)
+        : null;
+
     if (!profile) {
       const { data: created, error: profErr } = await admin
         .from('player_profiles')
         .insert({
           auth_user_id: userData.user.id,
           display_name: body.displayName?.trim() || 'Player',
+          avatar_config: avatarUrl ? { avatarUrl } : {},
         })
         .select('*')
         .single();
       if (profErr) throw profErr;
       profile = created;
-    } else if (body.displayName?.trim()) {
-      await admin
-        .from('player_profiles')
-        .update({ display_name: body.displayName.trim(), updated_at: new Date().toISOString() })
-        .eq('id', profile.id);
+    } else if (body.displayName?.trim() || avatarUrl) {
+      const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (body.displayName?.trim()) updates.display_name = body.displayName.trim();
+      if (avatarUrl) updates.avatar_config = { ...(profile.avatar_config || {}), avatarUrl };
+      await admin.from('player_profiles').update(updates).eq('id', profile.id);
     }
 
     if (action === 'create') {

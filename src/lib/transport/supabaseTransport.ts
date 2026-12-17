@@ -32,14 +32,14 @@ async function invokeFunction<T>(name: string, body: Record<string, unknown>): P
 }
 
 export class SupabaseTransport implements GameTransport {
-  createRoom(input: { roomName: string; displayName: string; maxPlayers?: number }) {
+  createRoom(input: { roomName: string; displayName: string; avatarUrl?: string | null; maxPlayers?: number }) {
     return invokeFunction<{ roomCode: string; memberId: string; snapshot: RoomSnapshot }>(
       'room-manage',
       { action: 'create', ...input }
     );
   }
 
-  joinRoom(input: { roomCode: string; displayName: string; profileId?: string }) {
+  joinRoom(input: { roomCode: string; displayName: string; avatarUrl?: string | null; profileId?: string }) {
     return invokeFunction<{ memberId: string; snapshot: RoomSnapshot }>('room-manage', {
       action: 'join',
       ...input,

@@ -119,8 +119,13 @@ export function useRoomChat({
       const text = rawText.trim().slice(0, 500);
       if (!text) return;
 
+      const msgId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
       const optimistic: ChatMessage = {
-        id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        id: msgId,
         roomId: roomId ?? 'local-room',
         memberId: currentMemberId,
         senderName: currentMemberName,
@@ -135,6 +140,7 @@ export function useRoomChat({
       try {
         const supabase = getSupabaseClient();
         await supabase.from('chat_messages').insert({
+          id: msgId,
           room_id: roomId,
           member_id: currentMemberId,
           sender_name: currentMemberName,

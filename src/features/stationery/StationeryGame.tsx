@@ -6,7 +6,7 @@ import {
   CheckCircle2, XCircle, Clock, RotateCcw, Lock, Share2, Trophy,
   Play, ArrowRight, Sparkles, LogOut, Loader2, AlertTriangle,
   Sliders, UserX, ArrowRightLeft, X, MoreVertical, Settings,
-  Pencil, ArrowLeft, Layers, Users
+  Pencil, ArrowLeft, Layers, Users, Camera, Trash2
 } from 'lucide-react';
 import { MobileCommsDock } from '@/features/comms/MobileCommsDock';
 import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
@@ -370,6 +370,8 @@ export default function StationeryGame() {
   const [kickTarget, setKickTarget] = useState<{ id: string; name: string } | null>(null);
   const [kickReason, setKickReason] = useState('AFK / Inactive');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [selfieDataUrl, setSelfieDataUrl] = useState<string | null>(null);
+  const [pendingEntry, setPendingEntry] = useState<{ kind: 'create' | 'join'; code?: string } | null>(null);
 
   // Host setup state
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>(['police', 'thief', 'king', 'queen']);
@@ -637,7 +639,53 @@ export default function StationeryGame() {
     setSavedSession(sess);
   };
 
-  const handleCreateRoom = async (privacy: 'private' | 'family' = 'private') => {
+  const compressSelfieFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        setSelfieDataUrl(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const requestCreateRoom = () => {
+    if (!displayName.trim()) {
+      setErrorMsg('Please enter your name first.');
+      return;
+    }
+    setErrorMsg(null);
+    setPendingEntry({ kind: 'create' });
+  };
+
+  const requestJoinRoom = (codeOverride?: string) => {
+    const code = (codeOverride ?? joinCodeInput).trim().toUpperCase();
+    if (!displayName.trim()) {
+      setErrorMsg('Please enter your name first.');
+      return;
+    }
+    if (!code) {
+      setErrorMsg('Please enter a room code.');
+      return;
+    }
+    setErrorMsg(null);
+    setPendingEntry({ kind: 'join', code });
+  };
+
+  const handleCreateRoom = async (privacy: 'private' | 'family' = 'private', avatarOverride?: string | null) => {
     const name = displayName.trim();
     if (!name) {
       setErrorMsg('Please enter your name first.');
@@ -649,11 +697,13 @@ export default function StationeryGame() {
       const res = await transport.createRoom({
         roomName: roomNameInput.trim() || (privacy === 'family' ? 'Family Room' : 'Kallanum Policum'),
         displayName: name,
+        avatarUrl: avatarOverride ?? selfieDataUrl,
         maxPlayers: 15,
       });
       setSnapshot(res.snapshot);
       setMemberId(res.memberId);
       persistSession(res.roomCode, res.memberId, name, res.snapshot.roomName);
+      setPendingEntry(null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to create room.');
     } finally {
@@ -661,7 +711,7 @@ export default function StationeryGame() {
     }
   };
 
-  const handleJoinRoom = async (codeOverride?: string) => {
+  const handleJoinRoom = async (codeOverride?: string, avatarOverride?: string | null) => {
     const name = displayName.trim();
     const code = (codeOverride ?? joinCodeInput).trim().toUpperCase();
     if (!name) {
@@ -675,10 +725,15 @@ export default function StationeryGame() {
     setErrorMsg(null);
     setLoadingAction('join');
     try {
-      const res = await transport.joinRoom({ roomCode: code, displayName: name });
+      const res = await transport.joinRoom({
+        roomCode: code,
+        displayName: name,
+        avatarUrl: avatarOverride ?? selfieDataUrl,
+      });
       setSnapshot(res.snapshot);
       setMemberId(res.memberId);
       persistSession(res.snapshot.roomCode, res.memberId, name, res.snapshot.roomName);
+      setPendingEntry(null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to join room.');
     } finally {
@@ -1076,7 +1131,7 @@ export default function StationeryGame() {
             <button
               type="button"
               disabled={loadingAction !== null}
-              onClick={() => void handleCreateRoom('private')}
+              onClick={requestCreateRoom}
               className="w-full py-3.5 rounded-2xl bg-[#1F2D3D] text-[#F7F1E1] font-extrabold text-sm tracking-wide shadow-lg hover:bg-[#2a3b4f] active:scale-[0.98] transition flex items-center justify-center gap-2 disabled:opacity-60"
             >
               {loadingAction === 'create' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-current" />}
@@ -1100,7 +1155,7 @@ export default function StationeryGame() {
               <button
                 type="button"
                 disabled={loadingAction !== null}
-                onClick={() => void handleJoinRoom()}
+                onClick={() => requestJoinRoom()}
                 className="px-5 py-2.5 rounded-xl bg-[#2F6F73] text-white font-extrabold text-sm shadow-md hover:opacity-95 active:scale-[0.98] transition disabled:opacity-60 flex items-center gap-1.5"
               >
                 {loadingAction === 'join' && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -1300,13 +1355,17 @@ export default function StationeryGame() {
                 <div key={m.id} className="flex flex-col items-center w-[62px] relative">
                   <div className="relative">
                     <div
-                      className={`w-12 h-12 rounded-full border-2 flex items-center justify-center text-xs font-extrabold ${
+                      className={`w-12 h-12 rounded-full border-2 flex items-center justify-center text-xs font-extrabold overflow-hidden ${
                         m.isReady
                           ? 'bg-[#FFFDF7] border-[#2F6F73] text-[#1F2D3D]'
                           : 'bg-[#F7F1E1] border-[#1F2D3D]/20 text-[#1F2D3D]'
                       }`}
                     >
-                      {getInitials(m.displayName)}
+                      {m.avatarUrl ? (
+                        <img src={m.avatarUrl} alt={m.displayName} className="w-full h-full object-cover" />
+                      ) : (
+                        getInitials(m.displayName)
+                      )}
                     </div>
                     {memberIsHost && (
                       <Crown className="w-4 h-4 text-[#C9972C] fill-[#C9972C] absolute -top-1.5 -right-1" />
@@ -2090,6 +2149,95 @@ export default function StationeryGame() {
             setKickReason('AFK / Inactive');
           }}
         />
+      )}
+
+      {/* Optional Selfie Modal before Creating or Joining a Room */}
+      {pendingEntry && (
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[#FFFDF7] rounded-3xl border-2 border-[#1F2D3D]/20 p-5 shadow-2xl space-y-4 text-center animate-page">
+            <div className="flex items-center justify-between border-b border-[#1F2D3D]/15 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Camera className="w-4 h-4 text-[#2F6F73]" />
+                <h3 className="font-bold text-sm text-[#1F2D3D]">Add a Selfie? (Optional)</h3>
+              </div>
+              <button type="button" onClick={() => setPendingEntry(null)}>
+                <X className="w-4 h-4 text-[#1F2D3D]" />
+              </button>
+            </div>
+
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-24 h-24 rounded-full border-2 border-[#2F6F73] bg-[#F7F1E1] overflow-hidden flex items-center justify-center text-xl font-extrabold text-[#1F2D3D] shadow-inner">
+                {selfieDataUrl ? (
+                  <img src={selfieDataUrl} alt="Selfie preview" className="w-full h-full object-cover" />
+                ) : (
+                  getInitials(displayName)
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className="px-4 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/20 text-xs font-bold text-[#1F2D3D] cursor-pointer hover:bg-[#EFE7D3] inline-flex items-center gap-1.5">
+                  <Camera className="w-3.5 h-3.5" />
+                  {selfieDataUrl ? 'Change Selfie' : 'Take / Choose Selfie'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="user"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) compressSelfieFile(f);
+                    }}
+                  />
+                </label>
+                {selfieDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setSelfieDataUrl(null)}
+                    className="p-2 rounded-xl bg-[#B84A39]/10 text-[#B84A39]"
+                    title="Remove Selfie"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-[#1F2D3D]/60">
+                Your selfie appears on your player avatar in the room. You can skip this anytime.
+              </p>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                disabled={loadingAction !== null}
+                onClick={() => {
+                  if (pendingEntry.kind === 'create') {
+                    void handleCreateRoom('private', null);
+                  } else {
+                    void handleJoinRoom(pendingEntry.code, null);
+                  }
+                }}
+                className="flex-1 py-3 rounded-xl bg-[#F7F1E1] text-xs font-bold text-[#1F2D3D] hover:bg-[#EFE7D3] disabled:opacity-50"
+              >
+                Skip
+              </button>
+              <button
+                type="button"
+                disabled={loadingAction !== null}
+                onClick={() => {
+                  if (pendingEntry.kind === 'create') {
+                    void handleCreateRoom('private', selfieDataUrl);
+                  } else {
+                    void handleJoinRoom(pendingEntry.code, selfieDataUrl);
+                  }
+                }}
+                className="flex-1 py-3 rounded-xl bg-[#1F2D3D] text-[#F7F1E1] text-xs font-extrabold disabled:opacity-50 flex items-center justify-center gap-1.5"
+              >
+                {loadingAction && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {pendingEntry.kind === 'create' ? 'Create Room' : 'Join Room'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Configure Room Settings Modal (Player Limit + Cycles + Characters + Timers) */}
