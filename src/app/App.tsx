@@ -69,6 +69,7 @@ export function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [restoringSession, setRestoringSession] = useState(() => Boolean(loadRoomSession()));
+  const [speakingMemberIds, setSpeakingMemberIds] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const channelRef = useRef<RealtimeChannel | null>(null);
   const syncTimerRef = useRef<number | null>(null);
@@ -167,6 +168,7 @@ export function App() {
     return () => window.clearInterval(id);
   }, []);
 
+  // Guarantee 8s countdown transitions cleanly into Game Starting / Round 1
   useEffect(() => {
     if (!snapshot || !memberId || snapshot.hostMemberId !== memberId) return;
     const status = snapshot.countdown.status;
@@ -174,39 +176,23 @@ export function App() {
 
     const lockMs = snapshot.countdown.countdownLockAt ? Date.parse(snapshot.countdown.countdownLockAt) : 0;
     const endsMs = snapshot.countdown.countdownEndsAt ? Date.parse(snapshot.countdown.countdownEndsAt) : 0;
-    const now = Date.now();
 
-    const timers: number[] = [];
-    if (status === 'start_countdown' && lockMs > now) {
-      timers.push(
-        window.setTimeout(() => {
-          transport
-            .tickCountdown({ roomCode: snapshot.roomCode })
-            .then((next) => applySnapshot(next, true))
-            .catch(() => {});
-        }, lockMs - now + 60)
-      );
+    if (nowMs >= endsMs && endsMs > 0) {
+      transport
+        .tickCountdown({ roomCode: snapshot.roomCode })
+        .then((next) => applySnapshot(next, true))
+        .catch(() => {});
+      return;
     }
-    if (endsMs > now) {
-      timers.push(
-        window.setTimeout(() => {
-          transport
-            .tickCountdown({ roomCode: snapshot.roomCode })
-            .then((next) => applySnapshot(next, true))
-            .catch(() => {});
-        }, endsMs - now + 80)
-      );
-    } else {
+
+    if (status === 'start_countdown' && nowMs >= lockMs && lockMs > 0) {
       transport
         .tickCountdown({ roomCode: snapshot.roomCode })
         .then((next) => applySnapshot(next, true))
         .catch(() => {});
     }
-
-    return () => {
-      for (const t of timers) window.clearTimeout(t);
-    };
   }, [
+    nowMs,
     snapshot?.roomCode,
     snapshot?.hostMemberId,
     snapshot?.countdown.status,
@@ -216,6 +202,48 @@ export function App() {
     transport,
     applySnapshot,
   ]);
+
+  // Demo voice-talking simulation so solo demo shows & speaks active voices
+  useEffect(() => {
+    if (!demoTransport || !snapshot || !memberId) {
+      setSpeakingMemberIds([]);
+      return;
+    }
+    const bots = snapshot.members.filter((m) => m.id !== memberId);
+    if (bots.length === 0) return;
+
+    const lines = [
+      'നമുക്ക് തുടങ്ങാം!',
+      'പേപ്പർ മടക്കൂ!',
+      'ആരാ കള്ളൻ?',
+      'വേഗം എടുക്കൂ!',
+    ];
+    let idx = 0;
+    const id = window.setInterval(() => {
+      const bot = bots[idx % bots.length];
+      setSpeakingMemberIds([bot.id]);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          const utter = new SpeechSynthesisUtterance(lines[idx % lines.length]);
+          utter.lang = 'ml-IN';
+          utter.volume = 0.35;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(utter);
+        } catch {
+          // Ignore speech synthesis restrictions
+        }
+      }
+      window.setTimeout(() => setSpeakingMemberIds([]), 1200);
+      idx += 1;
+    }, 3500);
+
+    return () => {
+      window.clearInterval(id);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [demoTransport, snapshot?.roomCode, snapshot?.members.length, memberId]);
 
   const runAction = async (key: string, fn: () => Promise<void>) => {
     setErrorMsg(null);
@@ -259,22 +287,113 @@ export function App() {
     });
   };
 
-  // 1-Click UI Demo Preview with 4 practice players
+  // 1-Click UI Demo Preview with 4 practice players (bots auto-ready & auto-play)
   const handleStartUiDemo = () => {
     void runAction('demo', async () => {
       const local = new LocalDevTransport();
       const { roomCode, memberId: hostId } = await local.createRoom({
-        roomName: 'Family Room (UI Preview)',
+        roomName: 'Family Room (Solo Demo)',
         displayName: displayName.trim() || 'Muhammed',
       });
-      await local.joinRoom({ roomCode, displayName: 'Nihal' });
-      await local.joinRoom({ roomCode, displayName: 'Muhammed K' });
-      const { snapshot: demoSnap } = await local.joinRoom({ roomCode, displayName: 'Ameen' });
+      const { memberId: b1 } = await local.joinRoom({ roomCode, displayName: 'Nihal' });
+      const { memberId: b2 } = await local.joinRoom({ roomCode, displayName: 'Muhammed K' });
+      const { memberId: b3 } = await local.joinRoom({ roomCode, displayName: 'Ameen' });
+
+      const demoRoles: GameRole[] = [
+        { id: 'demo-police', nameMl: 'പോലീസ്', points: 100, isPolice: true, isThief: false, slotIndex: 0 },
+        { id: 'demo-thief', nameMl: 'കള്ളൻ', points: 0, isPolice: false, isThief: true, slotIndex: 1 },
+        { id: 'demo-king', nameMl: 'രാജാവ്', points: 2000, isPolice: false, isThief: false, slotIndex: 2 },
+        { id: 'demo-queen', nameMl: 'രാജ്ഞി', points: 1500, isPolice: false, isThief: false, slotIndex: 3 },
+      ];
+      await local.configureGame({
+        roomCode,
+        actorMemberId: hostId,
+        roles: demoRoles,
+        totalCycles: 1,
+        settings: {},
+      });
+      await local.setReady({ roomCode, memberId: b1, isReady: true });
+      await local.setReady({ roomCode, memberId: b2, isReady: true });
+      const demoSnap = await local.setReady({ roomCode, memberId: b3, isReady: true });
+
       setDemoTransport(local);
       setSnapshot(demoSnap);
       setMemberId(hostId);
     });
   };
+
+  // Solo Demo Bot Automation: bots automatically fold/shake/drop, pick, guess, and reveal
+  useEffect(() => {
+    if (!demoTransport || !snapshot || !memberId) return;
+    if (snapshot.countdown.status !== 'in_progress' || !snapshot.currentRound) return;
+
+    const round = snapshot.currentRound;
+    const bots = snapshot.members.filter((m) => m.id !== memberId && !m.isSpectator);
+
+    if (round.phase === 'fold_shake_drop' && round.folderMemberId !== memberId) {
+      const nextAction: TurnAction | null =
+        round.foldState === 'idle'
+          ? 'fold'
+          : round.foldState === 'folded'
+          ? 'shake'
+          : round.foldState === 'shaken'
+          ? 'drop'
+          : null;
+      if (!nextAction) return;
+      const t = window.setTimeout(() => {
+        demoTransport
+          .performTurnAction({ roomCode: snapshot.roomCode, memberId: round.folderMemberId, action: nextAction })
+          .then(setSnapshot)
+          .catch(() => {});
+      }, 650);
+      return () => window.clearTimeout(t);
+    }
+
+    if (round.phase === 'picking') {
+      const nextBot = bots.find((b) => !snapshot.papers.some((p) => p.pickedByMemberId === b.id));
+      const freeSlot = snapshot.papers.find((p) => p.pickedByMemberId === null);
+      if (!nextBot || !freeSlot) return;
+      const t = window.setTimeout(() => {
+        demoTransport
+          .pickPaper({ roomCode: snapshot.roomCode, memberId: nextBot.id, paperIndex: freeSlot.paperIndex })
+          .then((res) => setSnapshot(res.snapshot))
+          .catch(() => {});
+      }, 450);
+      return () => window.clearTimeout(t);
+    }
+
+    if (round.phase === 'police_guess' && round.policeMemberId && round.policeMemberId !== memberId) {
+      const suspects = snapshot.members.filter((m) => m.id !== round.policeMemberId);
+      const target = suspects[0];
+      if (!target) return;
+      const t = window.setTimeout(() => {
+        demoTransport
+          .submitPoliceGuess({
+            roomCode: snapshot.roomCode,
+            policeMemberId: round.policeMemberId!,
+            guessedMemberId: target.id,
+          })
+          .then(setSnapshot)
+          .catch(() => {});
+      }, 900);
+      return () => window.clearTimeout(t);
+    }
+
+    if (round.phase === 'public_reveal') {
+      const t = window.setTimeout(async () => {
+        let latest = snapshot;
+        for (const b of bots) {
+          try {
+            latest = await demoTransport.revealRole({ roomCode: snapshot.roomCode, memberId: b.id });
+          } catch {
+            // Already revealed
+          }
+        }
+        setSnapshot(latest);
+      }, 500);
+      return () => window.clearTimeout(t);
+    }
+  }, [demoTransport, snapshot, memberId]);
 
   const handleExitRoom = () => {
     clearRoomSession();
@@ -515,6 +634,7 @@ export function App() {
         <CommsPanel
           members={snapshot.members}
           currentMemberId={memberId}
+          speakingMemberIds={speakingMemberIds}
           onReconnect={() =>
             void runAction('reconnect', async () => {
               const next = await transport.sendHeartbeat({
