@@ -1,4 +1,4 @@
-import { Mic, MicOff, Volume2, VolumeX, RefreshCw, UserPlus, Wifi, WifiOff } from 'lucide-react';
+import { Mic, MicOff, Volume2, VolumeX, RefreshCw, UserPlus, Wifi, WifiOff, Lock } from 'lucide-react';
 import { ML } from '@/lib/i18n/ml';
 import { useAudioVoiceChat } from '@/features/comms/useAudioVoiceChat';
 import type { RoomMember } from '@/lib/types/game';
@@ -19,12 +19,15 @@ export function CommsPanel({
   onReconnect,
 }: CommsPanelProps) {
   const {
-    micOn,
+    transmissionState,
     speakerOn,
     connectionStatus,
     speakingMemberIds,
     mutedMemberIds,
-    toggleMic,
+    startTalking,
+    stopTalking,
+    lockTalking,
+    unlockTalking,
     toggleSpeaker,
     reconnectVoice,
   } = useAudioVoiceChat({ roomId, currentMemberId, enabled: true });
@@ -52,28 +55,58 @@ export function CommsPanel({
               <WifiOff className="w-3 h-3" />
             )}
             {connectionStatus === 'connected'
-              ? 'Audio Connected'
+              ? 'CONNECTED'
               : connectionStatus === 'reconnecting'
-                ? ML.comms.reconnecting
+                ? 'RECONNECTING'
                 : connectionStatus === 'connecting'
-                  ? 'Connecting...'
-                  : 'Disconnected'}
+                  ? 'CONNECTING'
+                  : 'DISCONNECTED'}
           </span>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => void toggleMic()}
-            className={`p-2 rounded-lg border text-xs font-semibold transition ${
-              micOn
-                ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
-                : 'bg-[#B91C1C] border-[#B91C1C] text-white'
+            onPointerDown={() => {
+              if (transmissionState === 'locked') void unlockTalking();
+              else void startTalking();
+            }}
+            onPointerUp={() => void stopTalking()}
+            onPointerCancel={() => void stopTalking()}
+            className={`touch-none select-none px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition ${
+              transmissionState === 'holding'
+                ? 'bg-emerald-600 border-emerald-600 text-white'
+                : transmissionState === 'locked'
+                  ? 'bg-[#2F6F73] border-[#2F6F73] text-white'
+                  : 'bg-[#1E3A8A] border-[#1E3A8A] text-white'
             }`}
             aria-label="Toggle Microphone"
           >
-            {micOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            {transmissionState === 'locked' ? (
+              <Lock className="w-3.5 h-3.5" />
+            ) : transmissionState === 'holding' ? (
+              <Mic className="w-3.5 h-3.5" />
+            ) : (
+              <MicOff className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {transmissionState === 'holding'
+                ? 'TALKING'
+                : transmissionState === 'locked'
+                  ? 'LOCKED'
+                  : 'HOLD TO TALK'}
+            </span>
           </button>
+
+          {transmissionState === 'holding' && (
+            <button
+              type="button"
+              onClick={() => void lockTalking()}
+              className="px-2.5 py-1.5 rounded-lg bg-[#CA8A04] text-white text-xs font-bold"
+            >
+              Lock
+            </button>
+          )}
 
           <button
             type="button"
@@ -135,7 +168,7 @@ export function CommsPanel({
               <div className="mt-2">
                 <p className="text-xs font-bold truncate text-[#1E3A8A]">{m.displayName}</p>
                 <p className="text-[10px] text-[#3B5998]">
-                  {isSpeaking ? 'Speaking...' : isMuted ? 'Muted' : 'Audio Ready'}
+                  {isSpeaking ? 'Speaking...' : isMuted ? 'Muted' : 'Transmitting'}
                 </p>
               </div>
             </div>

@@ -11,6 +11,7 @@ import {
 import { getSupabaseClient } from '@/lib/supabase/client';
 
 export type VoiceConnectionStatus = 'connected' | 'connecting' | 'reconnecting' | 'disconnected';
+export type MicTransmissionState = 'muted' | 'holding' | 'locked' | 'permission_denied';
 
 interface UseAudioVoiceChatOptions {
   roomId?: string;
@@ -28,23 +29,33 @@ export function useAudioVoiceChat({
   currentMemberId,
   enabled = true,
 }: UseAudioVoiceChatOptions) {
-  const [micOn, setMicOn] = useState(true);
+  // Mic is ALWAYS muted by default (Push-to-Talk)
+  const [transmissionState, setTransmissionState] = useState<MicTransmissionState>('muted');
   const [speakerOn, setSpeakerOn] = useState(true);
   const [connectionStatus, setConnectionStatus] = useState<VoiceConnectionStatus>(
     enabled ? 'connecting' : 'disconnected'
   );
   const [speakingMemberIds, setSpeakingMemberIds] = useState<string[]>([]);
-  const [mutedMemberIds, setMutedMemberIds] = useState<string[]>([]);
+  const [mutedMemberIds, setMutedMemberIds] = useState<string[]>([currentMemberId]);
   const [localSpeaking, setLocalSpeaking] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const [activePeerCount, setActivePeerCount] = useState(0);
 
   const roomRef = useRef<Room | null>(null);
   const audioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const sendersRef = useRef<Map<string, RTCRtpSender>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(null);
   const signalChannelRef = useRef<ReturnType<ReturnType<typeof getSupabaseClient>['channel']> | null>(null);
+
   const speakerOnRef = useRef(speakerOn);
-  const micOnRef = useRef(micOn);
+  const transmissionRef = useRef<MicTransmissionState>(transmissionState);
+
+  const isTransmitting = transmissionState === 'holding' || transmissionState === 'locked';
+
+  useEffect(() => {
+    transmissionRef.current = transmissionState;
+  }, [transmissionState]);
 
   useEffect(() => {
     speakerOnRef.current = speakerOn;
@@ -56,10 +67,6 @@ export function useAudioVoiceChat({
     });
   }, [speakerOn]);
 
-  useEffect(() => {
-    micOnRef.current = micOn;
-  }, [micOn]);
-
   const attachRemoteAudioElement = useCallback((peerId: string, el: HTMLAudioElement) => {
     const existing = audioElsRef.current.get(peerId);
     if (existing) {
@@ -69,6 +76,7 @@ export function useAudioVoiceChat({
     el.autoplay = true;
     el.setAttribute('playsinline', 'true');
     el.muted = !speakerOnRef.current;
+    el.volume = 1;
     el.style.display = 'none';
     document.body.appendChild(el);
     audioElsRef.current.set(peerId, el);
@@ -77,7 +85,7 @@ export function useAudioVoiceChat({
       .catch(() => setAudioBlocked(true));
   }, []);
 
-  const syncMutedState = useCallback(
+  const syncLiveKitMutedState = useCallback(
     (room: Room) => {
       const muted: string[] = [];
       if (!room.localParticipant.isMicrophoneEnabled) {
@@ -89,6 +97,7 @@ export function useAudioVoiceChat({
         }
       });
       setMutedMemberIds(muted);
+      setActivePeerCount(room.remoteParticipants.size);
     },
     [currentMemberId]
   );
@@ -102,6 +111,8 @@ export function useAudioVoiceChat({
 
     peersRef.current.forEach((pc) => pc.close());
     peersRef.current.clear();
+    sendersRef.current.clear();
+    setActivePeerCount(0);
 
     if (signalChannelRef.current) {
       try {
@@ -116,10 +127,91 @@ export function useAudioVoiceChat({
     }
   }, []);
 
-  // Fallback: Real-time WebRTC Audio over Supabase Realtime Signaling when LiveKit is not configured
+  // Acquire or reuse microphone track ONLY when user presses Push-to-Talk
+  const ensureMicTrack = useCallback(async (): Promise<MediaStreamTrack | null> => {
+    if (localStreamRef.current) {
+      const existing = localStreamRef.current.getAudioTracks()[0];
+      if (existing && existing.readyState === 'live') {
+        return existing;
+      }
+    }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setTransmissionState('permission_denied');
+      return null;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      localStreamRef.current = stream;
+      return stream.getAudioTracks()[0] ?? null;
+    } catch {
+      setTransmissionState('permission_denied');
+      return null;
+    }
+  }, []);
+
+  // Apply actual hardware/WebRTC/LiveKit mute or unmute
+  const applyTransmit = useCallback(
+    async (active: boolean) => {
+      // Update LiveKit if connected
+      if (roomRef.current) {
+        try {
+          if (active) {
+            await roomRef.current.localParticipant.setMicrophoneEnabled(true, {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            });
+          } else {
+            await roomRef.current.localParticipant.setMicrophoneEnabled(false);
+          }
+          syncLiveKitMutedState(roomRef.current);
+        } catch {
+          setTransmissionState('permission_denied');
+        }
+        return;
+      }
+
+      // Update WebRTC fallback senders
+      if (active) {
+        const track = await ensureMicTrack();
+        if (!track) return;
+        track.enabled = true;
+        for (const sender of sendersRef.current.values()) {
+          await sender.replaceTrack(track).catch(() => {});
+        }
+      } else if (localStreamRef.current) {
+        localStreamRef.current.getAudioTracks().forEach((t) => {
+          t.enabled = false;
+        });
+      }
+
+      setMutedMemberIds((prev) =>
+        active
+          ? prev.filter((id) => id !== currentMemberId)
+          : Array.from(new Set([...prev, currentMemberId]))
+      );
+
+      if (signalChannelRef.current) {
+        void signalChannelRef.current.send({
+          type: 'broadcast',
+          event: 'webrtc-signal',
+          payload: { from: currentMemberId, kind: 'mic-state', muted: !active },
+        });
+      }
+    },
+    [currentMemberId, ensureMicTrack, syncLiveKitMutedState]
+  );
+
+  // Fallback: Real-time WebRTC Audio over Supabase Realtime (Presence + Deterministic Offerer)
   const startSupabaseWebRtcFallback = useCallback(async () => {
     if (!roomId || typeof RTCPeerConnection === 'undefined') {
-      setConnectionStatus('connected');
+      setConnectionStatus('disconnected');
       return;
     }
 
@@ -127,29 +219,11 @@ export function useAudioVoiceChat({
     try {
       supabase = getSupabaseClient();
     } catch {
-      setConnectionStatus('connected');
+      setConnectionStatus('disconnected');
       return;
     }
 
     setConnectionStatus('connecting');
-
-    // Ensure local mic stream is available if permission granted
-    if (!localStreamRef.current && navigator.mediaDevices?.getUserMedia) {
-      try {
-        localStreamRef.current = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
-        localStreamRef.current.getAudioTracks().forEach((t) => {
-          t.enabled = micOnRef.current;
-        });
-      } catch {
-        // Still allow listening even if mic permission is denied
-      }
-    }
 
     const createPeer = (remoteId: string) => {
       const existing = peersRef.current.get(remoteId);
@@ -158,13 +232,18 @@ export function useAudioVoiceChat({
       const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       peersRef.current.set(remoteId, pc);
 
-      if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => {
-          pc.addTrack(track, localStreamRef.current!);
-        });
-      } else {
-        pc.addTransceiver('audio', { direction: 'recvonly' });
+      // Always create a sendrecv audio transceiver so we can receive audio immediately
+      // even before local mic permission is requested, and attach mic track later via replaceTrack
+      const liveTrack = localStreamRef.current?.getAudioTracks()[0] ?? null;
+      const transceiver = pc.addTransceiver('audio', {
+        direction: 'sendrecv',
+        streams: localStreamRef.current ? [localStreamRef.current] : [],
+      });
+      if (liveTrack && (transmissionRef.current === 'holding' || transmissionRef.current === 'locked')) {
+        liveTrack.enabled = true;
+        void transceiver.sender.replaceTrack(liveTrack);
       }
+      sendersRef.current.set(remoteId, transceiver.sender);
 
       pc.ontrack = (ev) => {
         const stream = ev.streams[0] || new MediaStream([ev.track]);
@@ -191,37 +270,74 @@ export function useAudioVoiceChat({
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
           peersRef.current.delete(remoteId);
+          sendersRef.current.delete(remoteId);
         }
+        setActivePeerCount(peersRef.current.size);
       };
 
+      setActivePeerCount(peersRef.current.size);
       return pc;
     };
 
+    const initiateOfferIfLowerId = async (remoteId: string, channel: NonNullable<typeof signalChannelRef.current>) => {
+      if (remoteId === currentMemberId) return;
+      const pc = createPeer(remoteId);
+      if (currentMemberId < remoteId && pc.signalingState === 'stable' && !pc.remoteDescription) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await channel.send({
+          type: 'broadcast',
+          event: 'webrtc-signal',
+          payload: { from: currentMemberId, to: remoteId, kind: 'offer', sdp: offer },
+        });
+      }
+    };
+
     const channel = supabase.channel(`voice-signal:${roomId}`, {
-      config: { broadcast: { self: false } },
+      config: {
+        broadcast: { self: false },
+        presence: { key: currentMemberId },
+      },
     });
     signalChannelRef.current = channel;
 
     channel
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState();
+        Object.keys(state).forEach((peerId) => {
+          if (peerId !== currentMemberId) {
+            void initiateOfferIfLowerId(peerId, channel);
+          }
+        });
+      })
+      .on('presence', { event: 'join' }, ({ key }) => {
+        if (key && key !== currentMemberId) {
+          void initiateOfferIfLowerId(key, channel);
+        }
+      })
+      .on('presence', { event: 'leave' }, ({ key }) => {
+        if (!key) return;
+        const pc = peersRef.current.get(key);
+        if (pc) {
+          pc.close();
+          peersRef.current.delete(key);
+          sendersRef.current.delete(key);
+        }
+        const el = audioElsRef.current.get(key);
+        if (el) {
+          el.srcObject = null;
+          el.remove();
+          audioElsRef.current.delete(key);
+        }
+        setActivePeerCount(peersRef.current.size);
+      })
       .on('broadcast', { event: 'webrtc-signal' }, async ({ payload }) => {
         if (!payload || (payload.to && payload.to !== currentMemberId)) return;
         const fromId = String(payload.from || '');
         if (!fromId || fromId === currentMemberId) return;
 
         try {
-          if (payload.kind === 'join') {
-            const pc = createPeer(fromId);
-            // Deterministic offerer to avoid glare
-            if (currentMemberId < fromId) {
-              const offer = await pc.createOffer();
-              await pc.setLocalDescription(offer);
-              await channel.send({
-                type: 'broadcast',
-                event: 'webrtc-signal',
-                payload: { from: currentMemberId, to: fromId, kind: 'offer', sdp: offer },
-              });
-            }
-          } else if (payload.kind === 'offer') {
+          if (payload.kind === 'offer') {
             const pc = createPeer(fromId);
             await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
             const answer = await pc.createAnswer();
@@ -247,19 +363,20 @@ export function useAudioVoiceChat({
                 ? Array.from(new Set([...prev, fromId]))
                 : prev.filter((id) => id !== fromId)
             );
+            setSpeakingMemberIds((prev) =>
+              payload.muted ? prev.filter((id) => id !== fromId) : Array.from(new Set([...prev, fromId]))
+            );
           }
         } catch {
           // Ignore transient signaling errors
         }
       })
-      .subscribe((status) => {
+      .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
           setConnectionStatus('connected');
-          void channel.send({
-            type: 'broadcast',
-            event: 'webrtc-signal',
-            payload: { from: currentMemberId, kind: 'join' },
-          });
+          await channel.track({ memberId: currentMemberId, joinedAt: Date.now() });
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setConnectionStatus('reconnecting');
         }
       });
   }, [attachRemoteAudioElement, currentMemberId, roomId]);
@@ -320,10 +437,10 @@ export function useAudioVoiceChat({
         setSpeakingMemberIds(speakers.map((s) => s.identity));
       });
 
-      room.on(RoomEvent.TrackMuted, () => syncMutedState(room));
-      room.on(RoomEvent.TrackUnmuted, () => syncMutedState(room));
-      room.on(RoomEvent.ParticipantConnected, () => syncMutedState(room));
-      room.on(RoomEvent.ParticipantDisconnected, () => syncMutedState(room));
+      room.on(RoomEvent.TrackMuted, () => syncLiveKitMutedState(room));
+      room.on(RoomEvent.TrackUnmuted, () => syncLiveKitMutedState(room));
+      room.on(RoomEvent.ParticipantConnected, () => syncLiveKitMutedState(room));
+      room.on(RoomEvent.ParticipantDisconnected, () => syncLiveKitMutedState(room));
 
       room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _pub, participant) => {
         if (track.kind !== Track.Kind.Audio) return;
@@ -343,16 +460,13 @@ export function useAudioVoiceChat({
 
       await room.connect(livekitUrl!, data.token);
       await room.startAudio().catch(() => setAudioBlocked(true));
-      await room.localParticipant.setMicrophoneEnabled(micOnRef.current, {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      });
+      // Keep mic muted by default on join
+      await room.localParticipant.setMicrophoneEnabled(false);
 
       roomRef.current = room;
       setConnectionStatus('connected');
       setAudioBlocked(!room.canPlaybackAudio);
-      syncMutedState(room);
+      syncLiveKitMutedState(room);
     } catch {
       await startSupabaseWebRtcFallback();
     }
@@ -363,7 +477,7 @@ export function useAudioVoiceChat({
     enabled,
     roomId,
     startSupabaseWebRtcFallback,
-    syncMutedState,
+    syncLiveKitMutedState,
   ]);
 
   useEffect(() => {
@@ -377,63 +491,74 @@ export function useAudioVoiceChat({
     };
   }, [roomId, currentMemberId, enabled]);
 
-  // Local microphone audio-level monitor for speaking indicator
+  // Safety guard: never leave mic transmitting if tab loses focus or visibility
   useEffect(() => {
-    if (!enabled || !micOn || typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    const handleInterrupt = () => {
+      if (transmissionRef.current === 'holding') {
+        setTransmissionState('muted');
+        void applyTransmit(false);
+      }
+    };
+    const handleVisibility = () => {
+      if (document.hidden) handleInterrupt();
+    };
+    window.addEventListener('blur', handleInterrupt);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('blur', handleInterrupt);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [applyTransmit]);
+
+  // Local microphone audio-level monitor while transmitting
+  useEffect(() => {
+    if (!enabled || !isTransmitting || !localStreamRef.current) {
       setLocalSpeaking(false);
       return;
     }
 
     let stopped = false;
-    let stream: MediaStream | null = null;
     let rafId = 0;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) {
+      setLocalSpeaking(true);
+      return;
+    }
 
-    navigator.mediaDevices
-      .getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      })
-      .then((s) => {
-        if (stopped) {
-          s.getTracks().forEach((t) => t.stop());
-          return;
+    try {
+      const ctx = new AudioCtx();
+      const src = ctx.createMediaStreamSource(localStreamRef.current);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+
+      let lastSample = 0;
+      const tick = (now: number) => {
+        if (stopped) return;
+        if (now - lastSample > 120) {
+          lastSample = now;
+          analyser.getByteFrequencyData(data);
+          const avg = data.reduce((a, b) => a + b, 0) / data.length;
+          setLocalSpeaking(avg > 10);
         }
-        stream = s;
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const src = ctx.createMediaStreamSource(s);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        src.connect(analyser);
-        const data = new Uint8Array(analyser.frequencyBinCount);
-
-        let lastSample = 0;
-        const tick = (now: number) => {
-          if (stopped) return;
-          if (now - lastSample > 120) {
-            lastSample = now;
-            analyser.getByteFrequencyData(data);
-            const avg = data.reduce((a, b) => a + b, 0) / data.length;
-            setLocalSpeaking(avg > 14);
-          }
-          rafId = requestAnimationFrame(tick);
-        };
         rafId = requestAnimationFrame(tick);
-      })
-      .catch(() => setLocalSpeaking(false));
-
-    return () => {
-      stopped = true;
-      cancelAnimationFrame(rafId);
-      if (stream) stream.getTracks().forEach((t) => t.stop());
-    };
-  }, [enabled, micOn]);
+      };
+      rafId = requestAnimationFrame(tick);
+      return () => {
+        stopped = true;
+        cancelAnimationFrame(rafId);
+        void ctx.close().catch(() => {});
+      };
+    } catch {
+      setLocalSpeaking(true);
+      return () => {
+        stopped = true;
+      };
+    }
+  }, [enabled, isTransmitting]);
 
   const unlockAudio = useCallback(async () => {
     if (roomRef.current) {
@@ -445,44 +570,38 @@ export function useAudioVoiceChat({
         return el.play();
       })
     );
-    const anyRejected = results.some((r) => r.status === 'rejected');
-    if (!anyRejected) {
+    if (!results.some((r) => r.status === 'rejected')) {
       setAudioBlocked(false);
     }
   }, []);
 
-  const toggleMic = useCallback(async () => {
-    const next = !micOn;
-    setMicOn(next);
+  // Push-to-Talk: Press & Hold
+  const startTalking = useCallback(async () => {
     void unlockAudio();
+    if (transmissionRef.current === 'locked') return;
+    setTransmissionState('holding');
+    await applyTransmit(true);
+  }, [applyTransmit, unlockAudio]);
 
-    if (roomRef.current) {
-      try {
-        await roomRef.current.localParticipant.setMicrophoneEnabled(next, {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        });
-        syncMutedState(roomRef.current);
-      } catch {
-        setConnectionStatus('reconnecting');
-      }
-      return;
-    }
+  // Push-to-Talk: Release / Cancel (ignored if Locked)
+  const stopTalking = useCallback(async () => {
+    if (transmissionRef.current === 'locked') return;
+    if (transmissionRef.current === 'permission_denied') return;
+    setTransmissionState('muted');
+    await applyTransmit(false);
+  }, [applyTransmit]);
 
-    if (localStreamRef.current) {
-      localStreamRef.current.getAudioTracks().forEach((t) => {
-        t.enabled = next;
-      });
-    }
-    if (signalChannelRef.current) {
-      void signalChannelRef.current.send({
-        type: 'broadcast',
-        event: 'webrtc-signal',
-        payload: { from: currentMemberId, kind: 'mic-state', muted: !next },
-      });
-    }
-  }, [currentMemberId, micOn, syncMutedState, unlockAudio]);
+  // Lock-to-Talk: Keep transmitting after release
+  const lockTalking = useCallback(async () => {
+    void unlockAudio();
+    setTransmissionState('locked');
+    await applyTransmit(true);
+  }, [applyTransmit, unlockAudio]);
+
+  const unlockTalking = useCallback(async () => {
+    setTransmissionState('muted');
+    await applyTransmit(false);
+  }, [applyTransmit]);
 
   const toggleSpeaker = useCallback(() => {
     const next = !speakerOn;
@@ -495,23 +614,29 @@ export function useAudioVoiceChat({
     void connectVoice();
   }, [connectVoice, unlockAudio]);
 
-  const effectiveSpeakingIds = localSpeaking
-    ? Array.from(new Set([...speakingMemberIds, currentMemberId]))
-    : speakingMemberIds.filter((id) => id !== currentMemberId);
+  const effectiveSpeakingIds =
+    localSpeaking && isTransmitting
+      ? Array.from(new Set([...speakingMemberIds, currentMemberId]))
+      : speakingMemberIds.filter((id) => id !== currentMemberId);
 
-  const effectiveMutedIds = !micOn
+  const effectiveMutedIds = !isTransmitting
     ? Array.from(new Set([...mutedMemberIds, currentMemberId]))
     : mutedMemberIds.filter((id) => id !== currentMemberId);
 
   return {
-    micOn,
+    micOn: isTransmitting,
+    transmissionState,
     speakerOn,
     connectionStatus,
     audioBlocked,
+    activePeerCount,
     speakingMemberIds: effectiveSpeakingIds,
     mutedMemberIds: effectiveMutedIds,
-    isLocalSpeaking: localSpeaking && micOn,
-    toggleMic,
+    isLocalSpeaking: localSpeaking && isTransmitting,
+    startTalking,
+    stopTalking,
+    lockTalking,
+    unlockTalking,
     toggleSpeaker,
     reconnectVoice,
     unlockAudio,
