@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #F6EFE2;
+  --color-parchment: #EDE0C8;
+  --color-antique-gold: #C6922C;
+  --color-warm-brown: #6E472B;
+  --color-dark-wood: #2B1B12;
+  --color-ink-blue: #1D3557;
+  --color-crimson: #9B2226;
+  --font-malayalam: "Noto Sans Malayalam", system-ui, sans-serif;
+  --font-malayalam-serif: "Noto Serif Malayalam", Georgia, serif;
+  --font-ledger: "Caveat", cursive;
+}
+
+body {
+  font-family: var(--font-malayalam);
+  background-color: var(--color-cream);
+  color: var(--color-dark-wood);
+}

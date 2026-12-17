@@ -1,0 +1,78 @@
+import { getSupabaseClient } from '@/lib/supabase/client';
+import type { GameRole, GameSettings, TurnAction } from '@/lib/types/game';
+import type { GameTransport, RoomSnapshot } from '@/lib/transport/types';
+
+async function invokeFunction<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  const client = getSupabaseClient();
+  const { data, error } = await client.functions.invoke<T>(name, { body });
+  if (error) {
+    throw new Error(error.message || `Edge function '${name}' failed.`);
+  }
+  return data as T;
+}
+
+export class SupabaseTransport implements GameTransport {
+  createRoom(input: { roomName: string; displayName: string; maxPlayers?: number }) {
+    return invokeFunction<{ roomCode: string; memberId: string; snapshot: RoomSnapshot }>(
+      'room-manage',
+      { action: 'create', ...input }
+    );
+  }
+
+  joinRoom(input: { roomCode: string; displayName: string; profileId?: string }) {
+    return invokeFunction<{ memberId: string; snapshot: RoomSnapshot }>('room-manage', {
+      action: 'join',
+      ...input,
+    });
+  }
+
+  configureGame(input: {
+    roomCode: string;
+    actorMemberId: string;
+    roles: GameRole[];
+    totalCycles: number;
+    settings: Partial<GameSettings>;
+  }) {
+    return invokeFunction<RoomSnapshot>('game-control', { action: 'configure', ...input });
+  }
+
+  setReady(input: { roomCode: string; memberId: string; isReady: boolean }) {
+    return invokeFunction<RoomSnapshot>('game-control', { action: 'set_ready', ...input });
+  }
+
+  tickCountdown(input: { roomCode: string }) {
+    return invokeFunction<RoomSnapshot>('game-control', { action: 'tick_countdown', ...input });
+  }
+
+  sendHeartbeat(input: { roomCode: string; memberId: string }) {
+    return invokeFunction<RoomSnapshot>('connection-heartbeat', { action: 'heartbeat', ...input });
+  }
+
+  tickConnections(input: { roomCode: string }) {
+    return invokeFunction<RoomSnapshot>('connection-heartbeat', { action: 'tick', ...input });
+  }
+
+  performTurnAction(input: { roomCode: string; memberId: string; action: TurnAction }) {
+    return invokeFunction<RoomSnapshot>('turn-action', input);
+  }
+
+  pickPaper(input: { roomCode: string; memberId: string; paperIndex: number }) {
+    return invokeFunction<{ snapshot: RoomSnapshot; mySecretRole: GameRole }>('pick-paper', input);
+  }
+
+  submitPoliceGuess(input: {
+    roomCode: string;
+    policeMemberId: string;
+    guessedMemberId: string;
+  }) {
+    return invokeFunction<RoomSnapshot>('police-guess', input);
+  }
+
+  revealRole(input: { roomCode: string; memberId: string }) {
+    return invokeFunction<RoomSnapshot>('reveal-role', input);
+  }
+
+  advanceRound(input: { roomCode: string; actorMemberId: string }) {
+    return invokeFunction<RoomSnapshot>('advance-round', input);
+  }
+}

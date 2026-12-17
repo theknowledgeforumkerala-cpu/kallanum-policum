@@ -1,0 +1,77 @@
+import type {
+  CountdownSnapshot,
+  GameEventRecord,
+  GameRole,
+  GameSettings,
+  LeaderboardEntry,
+  RoomMember,
+  RoundPaperSlot,
+  RoundState,
+  ScoreRecord,
+  TurnAction,
+} from '@/lib/types/game';
+
+export interface RoomSnapshot {
+  roomId: string;
+  roomCode: string;
+  roomName: string;
+  hostMemberId: string;
+  gameId: string;
+  totalCycles: number;
+  currentRoundNumber: number;
+  totalRounds: number;
+  countdown: CountdownSnapshot;
+  members: RoomMember[];
+  roles: GameRole[];
+  settings: GameSettings;
+  currentRound: RoundState | null;
+  papers: RoundPaperSlot[];
+  scores: ScoreRecord[];
+  events: GameEventRecord[];
+  leaderboard: Record<string, LeaderboardEntry>;
+}
+
+export interface GameTransport {
+  createRoom(input: { roomName: string; displayName: string; maxPlayers?: number; nowMs?: number }): Promise<{
+    roomCode: string;
+    memberId: string;
+    snapshot: RoomSnapshot;
+  }>;
+  joinRoom(input: { roomCode: string; displayName: string; profileId?: string; nowMs?: number }): Promise<{
+    memberId: string;
+    snapshot: RoomSnapshot;
+  }>;
+  configureGame(input: {
+    roomCode: string;
+    actorMemberId: string;
+    roles: GameRole[];
+    totalCycles: number;
+    settings: Partial<GameSettings>;
+  }): Promise<RoomSnapshot>;
+  setReady(input: {
+    roomCode: string;
+    memberId: string;
+    isReady: boolean;
+    nowMs?: number;
+  }): Promise<RoomSnapshot>;
+  tickCountdown(input: { roomCode: string; nowMs?: number }): Promise<RoomSnapshot>;
+  sendHeartbeat(input: { roomCode: string; memberId: string; nowMs?: number }): Promise<RoomSnapshot>;
+  tickConnections(input: { roomCode: string; nowMs?: number }): Promise<RoomSnapshot>;
+  performTurnAction(input: {
+    roomCode: string;
+    memberId: string;
+    action: TurnAction;
+  }): Promise<RoomSnapshot>;
+  pickPaper(input: {
+    roomCode: string;
+    memberId: string;
+    paperIndex: number;
+  }): Promise<{ snapshot: RoomSnapshot; mySecretRole: GameRole }>;
+  submitPoliceGuess(input: {
+    roomCode: string;
+    policeMemberId: string;
+    guessedMemberId: string;
+  }): Promise<RoomSnapshot>;
+  revealRole(input: { roomCode: string; memberId: string }): Promise<RoomSnapshot>;
+  advanceRound(input: { roomCode: string; actorMemberId: string }): Promise<RoomSnapshot>;
+}

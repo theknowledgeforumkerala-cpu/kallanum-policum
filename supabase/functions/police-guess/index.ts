@@ -1,0 +1,71 @@
+// @ts-nocheck — Deno Edge Function runtime
+import { corsHeaders } from '../_shared/cors.ts';
+import { createAdminClient } from '../_shared/supabaseAdmin.ts';
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+
+  try {
+    const admin = createAdminClient();
+    const { roundId, policeMemberId, guessedMemberId } = await req.json();
+
+    const { data: round } = await admin.from('rounds').select('*').eq('id', roundId).single();
+    if (!round || round.phase !== 'police_guess') {
+      return new Response(JSON.stringify({ error: 'Round is not in police_guess phase' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (round.police_member_id !== policeMemberId || guessedMemberId === policeMemberId) {
+      return new Response(JSON.stringify({ error: 'Invalid police guess' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const { data: guessedAssignment } = await admin
+      .from('player_role_assignments')
+      .select('game_roles!inner(is_thief)')
+      .eq('round_id', roundId)
+      .eq('member_id', guessedMemberId)
+      .single();
+
+    const isCorrect = Boolean(guessedAssignment?.game_roles?.is_thief);
+    const outcome = isCorrect ? 'correct' : 'wrong';
+
+    await admin.from('police_guesses').insert({
+      round_id: roundId,
+      police_member_id: policeMemberId,
+      guessed_member_id: guessedMemberId,
+      is_correct: isCorrect,
+    });
+
+    const { data: settings } = await admin
+      .from('game_settings')
+      .select('reveal_timer_sec')
+      .eq('game_id', round.game_id)
+      .single();
+
+    await admin
+      .from('rounds')
+      .update({
+        police_guess_member_id: guessedMemberId,
+        guess_outcome: outcome,
+        phase: 'public_reveal',
+        phase_deadline_at: new Date(
+          Date.now() + (settings?.reveal_timer_sec ?? 20) * 1000
+        ).toISOString(),
+      })
+      .eq('id', roundId);
+
+    return new Response(JSON.stringify({ ok: true, outcome }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  } catch (err) {
+    return new Response(JSON.stringify({ error: String(err) }), {
+      status: 500,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+});
