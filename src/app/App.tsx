@@ -12,6 +12,7 @@ import { ScoreLedger } from '@/features/ledger/ScoreLedger';
 import { FamilyHistory } from '@/features/room/FamilyHistory';
 import { SelfieAvatarStudio } from '@/features/avatar/SelfieAvatarStudio';
 import { CommsPanel } from '@/features/comms/CommsPanel';
+import { ButtonSpinner, RoomSkeleton } from '@/features/comms/LoadingStates';
 import { playNostalgicSound } from '@/features/audio/soundEffects';
 
 function createTransport(): GameTransport {
@@ -31,6 +32,7 @@ export function App() {
   const [joinCode, setJoinCode] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -48,51 +50,70 @@ export function App() {
     }
   }, [nowMs, snapshot?.roomCode, snapshot?.countdown.status, memberId, transport]);
 
-  const handleCreateRoom = async () => {
-    if (!displayName.trim()) return;
+  const runAction = async (key: string, fn: () => Promise<void>) => {
     setErrorMsg(null);
+    setLoadingAction(key);
     try {
+      await fn();
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handleCreateRoom = () => {
+    if (!displayName.trim()) {
+      setErrorMsg('Please enter your name first.');
+      return;
+    }
+    void runAction('create', async () => {
       const res = await transport.createRoom({ roomName, displayName });
       setSnapshot(res.snapshot);
       setMemberId(res.memberId);
-    } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
-    }
+    });
   };
 
-  const handleJoinRoom = async () => {
-    if (!displayName.trim() || !joinCode.trim()) return;
-    setErrorMsg(null);
-    try {
-      const res = await transport.joinRoom({ roomCode: joinCode.trim().toUpperCase(), displayName });
+  const handleJoinRoom = () => {
+    if (!displayName.trim() || !joinCode.trim()) {
+      setErrorMsg('Please enter both your name and the Room Code.');
+      return;
+    }
+    void runAction('join', async () => {
+      const res = await transport.joinRoom({
+        roomCode: joinCode.trim().toUpperCase(),
+        displayName,
+      });
       setSnapshot(res.snapshot);
       setMemberId(res.memberId);
-    } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
-    }
+    });
   };
 
-  const handleTurnAction = async (action: TurnAction) => {
+  const handleTurnAction = (action: TurnAction) => {
     if (!snapshot || !memberId) return;
     playNostalgicSound(action);
-    const next = await transport.performTurnAction({
-      roomCode: snapshot.roomCode,
-      memberId,
-      action,
+    void runAction(`turn-${action}`, async () => {
+      const next = await transport.performTurnAction({
+        roomCode: snapshot.roomCode,
+        memberId,
+        action,
+      });
+      setSnapshot(next);
     });
-    setSnapshot(next);
   };
 
-  const handlePickPaper = async (paperIndex: number) => {
+  const handlePickPaper = (paperIndex: number) => {
     if (!snapshot || !memberId) return;
     playNostalgicSound('reveal');
-    const res = await transport.pickPaper({
-      roomCode: snapshot.roomCode,
-      memberId,
-      paperIndex,
+    void runAction('pick', async () => {
+      const res = await transport.pickPaper({
+        roomCode: snapshot.roomCode,
+        memberId,
+        paperIndex,
+      });
+      setSnapshot(res.snapshot);
+      setMySecretRole(res.mySecretRole);
     });
-    setSnapshot(res.snapshot);
-    setMySecretRole(res.mySecretRole);
   };
 
   const isHost = Boolean(snapshot && memberId && snapshot.hostMemberId === memberId);
@@ -106,113 +127,137 @@ export function App() {
       >
         <div className="absolute inset-0 bg-black/45 pointer-events-none" />
 
-        <div className="relative z-10 w-full max-w-4xl flex flex-col items-center pt-10 sm:pt-12">
+        <div className="relative z-10 w-full max-w-4xl flex flex-col items-center pt-10 sm:pt-12 animate-fade-slide">
           {/* Exact BG-Removed Scroll Logo Banner */}
           <div className="-mb-7 sm:-mb-9 z-20 relative inline-flex items-center justify-center">
             <h1 className="sr-only">{ML.appTitle}</h1>
             <img
               src="/assets/logo-banner.png"
               alt="കള്ളനും പോലീസും — THE NOSTALGIA PARTY GAME"
-              className="h-24 sm:h-32 w-auto max-w-[92vw] object-contain drop-shadow-[0_8px_20px_rgba(0,0,0,0.6)] select-none"
+              className="h-24 sm:h-32 w-auto max-w-[92vw] object-contain drop-shadow-[0_8px_20px_rgba(0,0,0,0.6)] select-none hover:scale-[1.02] transition-transform duration-300"
             />
           </div>
 
           {/* Main Dark-Wood Card */}
           <main className="w-full rounded-2xl border-2 border-[#C6922C]/60 bg-[#2B1B12]/90 backdrop-blur-md px-5 pb-6 pt-12 sm:px-8 sm:pb-8 sm:pt-14 shadow-[0_20px_60px_rgba(0,0,0,0.75)] text-[#F6EFE2]">
             {errorMsg && (
-              <div className="mb-4 rounded-xl border border-[#9B2226] bg-[#9B2226]/20 px-4 py-2 text-sm font-semibold text-[#F6EFE2]">
+              <div className="mb-4 rounded-xl border border-[#9B2226] bg-[#9B2226]/20 px-4 py-2 text-sm font-semibold text-[#F6EFE2] animate-fade-slide">
                 {errorMsg}
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
-              {/* Left Column: Name + 3D Face Avatar */}
-              <div className="space-y-4 flex flex-col justify-between">
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-bold text-[#F3C86A] flex items-center gap-1.5">
-                    <User className="w-4 h-4" />
-                    {ML.lobby.playerName}
-                  </span>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-[#EDE0C8]/50 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="e.g. Muhammed"
-                      className="w-full rounded-xl border border-[#C6922C]/35 bg-[#1B100A]/80 pl-9 pr-3 py-2.5 text-sm text-[#F6EFE2] placeholder:text-[#EDE0C8]/40 focus:outline-none focus:border-[#F3C86A]"
-                    />
-                  </div>
-                </label>
+            {loadingAction === 'create' || loadingAction === 'join' ? (
+              <RoomSkeleton />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
+                {/* Left Column: Name + 3D Face Avatar */}
+                <div className="space-y-4 flex flex-col justify-between">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-bold text-[#F3C86A] flex items-center gap-1.5">
+                      <User className="w-4 h-4" />
+                      {ML.lobby.playerName}
+                    </span>
+                    <div className="relative">
+                      <User className="w-4 h-4 text-[#EDE0C8]/50 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="e.g. Muhammed"
+                        className="w-full rounded-xl border border-[#C6922C]/35 bg-[#1B100A]/80 pl-9 pr-3 py-2.5 text-sm text-[#F6EFE2] placeholder:text-[#EDE0C8]/40 focus:outline-none focus:border-[#F3C86A] transition-colors"
+                      />
+                    </div>
+                  </label>
 
-                <SelfieAvatarStudio
-                  displayName={displayName}
-                  avatarUrl={avatarUrl}
-                  onSaveAvatar={setAvatarUrl}
-                />
-              </div>
-
-              {/* Right Column: Create New Room + Join Room */}
-              <div className="space-y-4 flex flex-col justify-between">
-                <div className="space-y-2.5 rounded-xl bg-[#1B100A]/55 p-4 border border-[#C6922C]/30">
-                  <span className="block text-xs font-bold text-[#F6EFE2]">
-                    {ML.lobby.createRoom}
-                  </span>
-                  <div className="relative">
-                    <Home className="w-4 h-4 text-[#EDE0C8]/50 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={roomName}
-                      onChange={(e) => setRoomName(e.target.value)}
-                      placeholder="Family Room"
-                      className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12]/90 pl-9 pr-3 py-2 text-sm text-[#F6EFE2] focus:outline-none focus:border-[#F3C86A]"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCreateRoom}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#4A2E1B] to-[#341E10] border border-[#C6922C]/60 py-2.5 text-sm font-bold text-[#F6EFE2] shadow hover:brightness-110 transition"
-                  >
-                    <PlusCircle className="w-4 h-4 text-[#F3C86A]" />
-                    {ML.lobby.createRoom}
-                  </button>
+                  <SelfieAvatarStudio
+                    displayName={displayName}
+                    avatarUrl={avatarUrl}
+                    onSaveAvatar={setAvatarUrl}
+                  />
                 </div>
 
-                <div className="space-y-2.5 rounded-xl bg-[#1B100A]/55 p-4 border border-[#C6922C]/30">
-                  <span className="block text-xs font-bold text-[#F6EFE2]">
-                    {ML.lobby.roomCode}
-                  </span>
-                  <div className="relative">
-                    <KeyRound className="w-4 h-4 text-[#EDE0C8]/50 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={joinCode}
-                      onChange={(e) => setJoinCode(e.target.value)}
-                      placeholder="Enter Room Code"
-                      className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12]/90 pl-9 pr-3 py-2 text-sm uppercase text-[#F6EFE2] placeholder:text-[#EDE0C8]/40 focus:outline-none focus:border-[#F3C86A]"
-                    />
+                {/* Right Column: Create New Room + Join Room */}
+                <div className="space-y-4 flex flex-col justify-between">
+                  <div className="space-y-2.5 rounded-xl bg-[#1B100A]/55 p-4 border border-[#C6922C]/30 hover:border-[#C6922C]/55 transition-colors">
+                    <span className="block text-xs font-bold text-[#F6EFE2]">
+                      {ML.lobby.createRoom}
+                    </span>
+                    <div className="relative">
+                      <Home className="w-4 h-4 text-[#EDE0C8]/50 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={roomName}
+                        onChange={(e) => setRoomName(e.target.value)}
+                        placeholder="Family Room"
+                        className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12]/90 pl-9 pr-3 py-2 text-sm text-[#F6EFE2] focus:outline-none focus:border-[#F3C86A] transition-colors"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={loadingAction !== null}
+                      onClick={handleCreateRoom}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#4A2E1B] to-[#341E10] border border-[#C6922C]/60 py-2.5 text-sm font-bold text-[#F6EFE2] shadow hover:brightness-115 hover:-translate-y-0.5 disabled:opacity-60"
+                    >
+                      {loadingAction === 'create' ? (
+                        <ButtonSpinner label="Creating Room..." />
+                      ) : (
+                        <>
+                          <PlusCircle className="w-4 h-4 text-[#F3C86A]" />
+                          {ML.lobby.createRoom}
+                        </>
+                      )}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleJoinRoom}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#F3C86A] to-[#C6922C] border border-[#F6EFE2]/50 py-2.5 text-sm font-bold text-[#2B1B12] shadow-[0_0_16px_rgba(198,146,44,0.45)] hover:brightness-105 transition"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    {ML.lobby.joinRoom}
-                  </button>
+
+                  <div className="space-y-2.5 rounded-xl bg-[#1B100A]/55 p-4 border border-[#C6922C]/30 hover:border-[#C6922C]/55 transition-colors">
+                    <span className="block text-xs font-bold text-[#F6EFE2]">
+                      {ML.lobby.roomCode}
+                    </span>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-[#EDE0C8]/50 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={joinCode}
+                        onChange={(e) => setJoinCode(e.target.value)}
+                        placeholder="Enter Room Code"
+                        className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12]/90 pl-9 pr-3 py-2 text-sm uppercase text-[#F6EFE2] placeholder:text-[#EDE0C8]/40 focus:outline-none focus:border-[#F3C86A] transition-colors"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={loadingAction !== null}
+                      onClick={handleJoinRoom}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#F3C86A] to-[#C6922C] border border-[#F6EFE2]/50 py-2.5 text-sm font-bold text-[#2B1B12] shadow-[0_0_16px_rgba(198,146,44,0.45)] hover:brightness-105 hover:-translate-y-0.5 disabled:opacity-60"
+                    >
+                      {loadingAction === 'join' ? (
+                        <ButtonSpinner label="Joining Room..." />
+                      ) : (
+                        <>
+                          <LogIn className="w-4 h-4" />
+                          {ML.lobby.joinRoom}
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </main>
 
           {/* Footer */}
           <footer className="mt-4 text-center text-xs text-[#EDE0C8]/80 space-y-1">
             <div className="flex items-center justify-center gap-4">
-              <span className="inline-flex items-center gap-1"><HelpCircle className="w-3.5 h-3.5" /> Help</span>
+              <span className="inline-flex items-center gap-1 hover:text-[#F3C86A] transition-colors cursor-default">
+                <HelpCircle className="w-3.5 h-3.5" /> Help
+              </span>
               <span>•</span>
-              <span className="inline-flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" /> Rules</span>
+              <span className="inline-flex items-center gap-1 hover:text-[#F3C86A] transition-colors cursor-default">
+                <BookOpen className="w-3.5 h-3.5" /> Rules
+              </span>
               <span>•</span>
-              <span className="inline-flex items-center gap-1"><Globe className="w-3.5 h-3.5" /> In-Game: Malayalam</span>
+              <span className="inline-flex items-center gap-1 hover:text-[#F3C86A] transition-colors cursor-default">
+                <Globe className="w-3.5 h-3.5" /> In-Game: Malayalam
+              </span>
             </div>
             <p className="text-[11px] text-[#EDE0C8]/60">v1.2.0 • Nostalgia Games</p>
           </footer>
@@ -258,106 +303,129 @@ export function App() {
           </div>
         </header>
 
-        <main className="max-w-6xl w-full mx-auto p-4 sm:p-5 space-y-5 flex-1">
-        {errorMsg && (
-          <div className="rounded-xl border border-[#9B2226] bg-[#9B2226]/10 px-4 py-2 text-sm font-semibold text-[#9B2226]">
-            {errorMsg}
-          </div>
-        )}
+        <main className="max-w-6xl w-full mx-auto p-4 sm:p-5 space-y-5 flex-1 animate-fade-slide">
+          {errorMsg && (
+            <div className="rounded-xl border border-[#9B2226] bg-[#9B2226]/25 px-4 py-2 text-sm font-semibold text-[#F6EFE2] animate-fade-slide">
+              {errorMsg}
+            </div>
+          )}
 
-        <CommsPanel
-          members={snapshot.members}
-          currentMemberId={memberId}
-          onReconnect={() =>
-            transport.sendHeartbeat({ roomCode: snapshot.roomCode, memberId }).then(setSnapshot)
-          }
-        />
+          {loadingAction && (
+            <div className="rounded-xl border border-[#F3C86A]/40 bg-[#2B1B12]/80 px-4 py-2 text-xs font-semibold text-[#F3C86A] animate-fade-slide">
+              <ButtonSpinner label="Syncing with server..." />
+            </div>
+          )}
 
-        {(snapshot.countdown.status === 'lobby' ||
-          snapshot.countdown.status === 'start_countdown' ||
-          snapshot.countdown.status === 'ready_locked') && (
-          <>
-            <RoomLobby
-              snapshot={snapshot}
-              currentMemberId={memberId}
-              nowMs={nowMs}
-              onToggleReady={(isReady) =>
-                transport
-                  .setReady({ roomCode: snapshot.roomCode, memberId, isReady })
-                  .then(setSnapshot)
-                  .catch((e) => setErrorMsg(e.message))
-              }
-            />
+          <CommsPanel
+            members={snapshot.members}
+            currentMemberId={memberId}
+            onReconnect={() =>
+              void runAction('reconnect', async () => {
+                const next = await transport.sendHeartbeat({
+                  roomCode: snapshot.roomCode,
+                  memberId,
+                });
+                setSnapshot(next);
+              })
+            }
+          />
 
-            {isHost && (
-              <HostDashboard
-                activePlayerCount={snapshot.members.length}
-                roles={snapshot.roles.length > 0 ? snapshot.roles : MANDATORY_ROLES}
-                totalCycles={snapshot.totalCycles}
-                settings={snapshot.settings}
-                isLocked={snapshot.countdown.isJoinLocked}
-                onSaveConfig={({ roles, totalCycles, settings }) =>
-                  transport
-                    .configureGame({
+          {(snapshot.countdown.status === 'lobby' ||
+            snapshot.countdown.status === 'start_countdown' ||
+            snapshot.countdown.status === 'ready_locked') && (
+            <>
+              <RoomLobby
+                snapshot={snapshot}
+                currentMemberId={memberId}
+                nowMs={nowMs}
+                onToggleReady={(isReady) =>
+                  void runAction('ready', async () => {
+                    const next = await transport.setReady({
                       roomCode: snapshot.roomCode,
-                      actorMemberId: memberId,
-                      roles,
-                      totalCycles,
-                      settings,
-                    })
-                    .then(setSnapshot)
-                    .catch((e) => setErrorMsg(e.message))
+                      memberId,
+                      isReady,
+                    });
+                    setSnapshot(next);
+                  })
                 }
               />
-            )}
-          </>
-        )}
 
-        {snapshot.countdown.status === 'in_progress' && snapshot.currentRound && (
-          <>
-            <GameTableView
-              snapshot={snapshot}
-              currentMemberId={memberId}
-              mySecretRole={mySecretRole}
-              onTurnAction={handleTurnAction}
-              onPickPaper={handlePickPaper}
-              onPoliceGuess={(guessedMemberId) =>
-                transport
-                  .submitPoliceGuess({
-                    roomCode: snapshot.roomCode,
-                    policeMemberId: memberId,
-                    guessedMemberId,
+              {isHost && (
+                <HostDashboard
+                  activePlayerCount={snapshot.members.length}
+                  roles={snapshot.roles.length > 0 ? snapshot.roles : MANDATORY_ROLES}
+                  totalCycles={snapshot.totalCycles}
+                  settings={snapshot.settings}
+                  isLocked={snapshot.countdown.isJoinLocked}
+                  onSaveConfig={({ roles, totalCycles, settings }) =>
+                    void runAction('configure', async () => {
+                      const next = await transport.configureGame({
+                        roomCode: snapshot.roomCode,
+                        actorMemberId: memberId,
+                        roles,
+                        totalCycles,
+                        settings,
+                      });
+                      setSnapshot(next);
+                    })
+                  }
+                />
+              )}
+            </>
+          )}
+
+          {snapshot.countdown.status === 'in_progress' && snapshot.currentRound && (
+            <>
+              <GameTableView
+                snapshot={snapshot}
+                currentMemberId={memberId}
+                mySecretRole={mySecretRole}
+                onTurnAction={handleTurnAction}
+                onPickPaper={handlePickPaper}
+                onPoliceGuess={(guessedMemberId) =>
+                  void runAction('guess', async () => {
+                    const next = await transport.submitPoliceGuess({
+                      roomCode: snapshot.roomCode,
+                      policeMemberId: memberId,
+                      guessedMemberId,
+                    });
+                    setSnapshot(next);
                   })
-                  .then(setSnapshot)
-              }
-              onRevealRole={() =>
-                transport
-                  .revealRole({ roomCode: snapshot.roomCode, memberId })
-                  .then((next) => {
+                }
+                onRevealRole={() =>
+                  void runAction('reveal', async () => {
+                    const next = await transport.revealRole({
+                      roomCode: snapshot.roomCode,
+                      memberId,
+                    });
                     playNostalgicSound('reveal');
                     setSnapshot(next);
                   })
-              }
-            />
-
-            {snapshot.currentRound.phase === 'completed' && (
-              <ScoreLedger
-                roundId={snapshot.currentRound.id}
-                roundNumber={snapshot.currentRound.roundNumber}
-                members={snapshot.members}
-                scores={snapshot.scores}
-                isHost={isHost}
-                isFinalRound={snapshot.currentRound.roundNumber >= snapshot.totalRounds}
-                onNextRound={() => {
-                  setMySecretRole(null);
-                  transport
-                    .advanceRound({ roomCode: snapshot.roomCode, actorMemberId: memberId })
-                    .then(setSnapshot);
-                }}
+                }
               />
-            )}
-          </>
-        )}
+
+              {snapshot.currentRound.phase === 'completed' && (
+                <ScoreLedger
+                  roundId={snapshot.currentRound.id}
+                  roundNumber={snapshot.currentRound.roundNumber}
+                  members={snapshot.members}
+                  scores={snapshot.scores}
+                  isHost={isHost}
+                  isFinalRound={snapshot.currentRound.roundNumber >= snapshot.totalRounds}
+                  onNextRound={() =>
+                    void runAction('advance', async () => {
+                      setMySecretRole(null);
+                      const next = await transport.advanceRound({
+                        roomCode: snapshot.roomCode,
+                        actorMemberId: memberId,
+                      });
+                      setSnapshot(next);
+                    })
+                  }
+                />
+              )}
+            </>
+          )}
 
           {snapshot.countdown.status === 'completed' && (
             <FamilyHistory

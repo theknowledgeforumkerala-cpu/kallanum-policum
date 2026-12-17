@@ -1,16 +1,17 @@
 // @ts-nocheck — Deno Edge Function runtime
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
+import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
     const admin = createAdminClient();
-    const { roundId, memberId, forceAll } = await req.json();
+    const { roomCode, roundId, memberId, forceAll } = await req.json();
 
-    const { data: round } = await admin.from('rounds').select('*').eq('id', roundId).single();
-    if (!round || round.phase !== 'public_reveal') {
+    const { roomId, round } = await resolveRoomContext(admin, { roomCode, roundId });
+    if (!roomId || !round || round.phase !== 'public_reveal') {
       return new Response(JSON.stringify({ error: 'Round is not in public_reveal phase' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -22,27 +23,27 @@ Deno.serve(async (req) => {
       await admin
         .from('player_role_assignments')
         .update({ revealed_at: nowIso })
-        .eq('round_id', roundId)
+        .eq('round_id', round.id)
         .is('revealed_at', null);
     } else {
       await admin
         .from('player_role_assignments')
         .update({ revealed_at: nowIso })
-        .eq('round_id', roundId)
+        .eq('round_id', round.id)
         .eq('member_id', memberId);
     }
 
     const { count: unrevealed } = await admin
       .from('player_role_assignments')
       .select('*', { count: 'exact', head: true })
-      .eq('round_id', roundId)
+      .eq('round_id', round.id)
       .is('revealed_at', null);
 
     if ((unrevealed ?? 0) === 0) {
       const { data: assignments } = await admin
         .from('player_role_assignments')
         .select('member_id, game_role_id, game_roles!inner(points, is_police, is_thief)')
-        .eq('round_id', roundId);
+        .eq('round_id', round.id);
 
       const outcome = round.guess_outcome ?? 'no_guess';
       const rows = (assignments ?? []).map((a) => {
@@ -52,7 +53,7 @@ Deno.serve(async (req) => {
 
         return {
           game_id: round.game_id,
-          round_id: roundId,
+          round_id: round.id,
           member_id: a.member_id,
           game_role_id: a.game_role_id,
           base_points: a.game_roles.points,
@@ -64,10 +65,11 @@ Deno.serve(async (req) => {
       await admin
         .from('rounds')
         .update({ phase: 'completed', completed_at: nowIso })
-        .eq('id', roundId);
+        .eq('id', round.id);
     }
 
-    return new Response(JSON.stringify({ ok: true, allRevealed: (unrevealed ?? 0) === 0 }), {
+    const snapshot = await buildRoomSnapshot(admin, roomId);
+    return new Response(JSON.stringify(snapshot), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (err) {

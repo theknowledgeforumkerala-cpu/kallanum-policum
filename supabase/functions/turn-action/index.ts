@@ -1,6 +1,7 @@
 // @ts-nocheck — Deno Edge Function runtime
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
+import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
 
 function secureShuffle<T>(items: T[]): T[] {
   const arr = [...items];
@@ -24,15 +25,10 @@ Deno.serve(async (req) => {
 
   try {
     const admin = createAdminClient();
-    const { roundId, memberId, action } = await req.json();
+    const { roomCode, roundId, memberId, action } = await req.json();
 
-    const { data: round, error: roundErr } = await admin
-      .from('rounds')
-      .select('*')
-      .eq('id', roundId)
-      .single();
-
-    if (roundErr || !round) {
+    const { roomId, round } = await resolveRoomContext(admin, { roomCode, roundId });
+    if (!roomId || !round) {
       return new Response(JSON.stringify({ error: 'Round not found' }), {
         status: 404,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -55,20 +51,20 @@ Deno.serve(async (req) => {
     }
 
     if (action !== 'drop') {
-      await admin.from('rounds').update({ fold_state: expected.next }).eq('id', roundId);
+      await admin.from('rounds').update({ fold_state: expected.next }).eq('id', round.id);
       await admin.from('game_events').insert({
         game_id: round.game_id,
-        round_id: roundId,
+        round_id: round.id,
         actor_member_id: memberId,
         event_type: `turn_${action}`,
         payload: { foldState: expected.next },
       });
-      return new Response(JSON.stringify({ ok: true, foldState: expected.next }), {
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    // On DROP: CSPRNG shuffle roles into round_paper_secrets + create public round_papers
     const { data: roles } = await admin
       .from('game_roles')
       .select('id')
@@ -86,7 +82,7 @@ Deno.serve(async (req) => {
 
     await admin.from('round_paper_secrets').insert(
       shuffled.map((r, idx) => ({
-        round_id: roundId,
+        round_id: round.id,
         paper_index: idx,
         game_role_id: r.id,
       }))
@@ -94,7 +90,7 @@ Deno.serve(async (req) => {
 
     await admin.from('round_papers').insert(
       shuffled.map((_, idx) => ({
-        round_id: roundId,
+        round_id: round.id,
         paper_index: idx,
       }))
     );
@@ -102,17 +98,18 @@ Deno.serve(async (req) => {
     await admin
       .from('rounds')
       .update({ fold_state: 'dropped', phase: 'picking' })
-      .eq('id', roundId);
+      .eq('id', round.id);
 
     await admin.from('game_events').insert({
       game_id: round.game_id,
-      round_id: roundId,
+      round_id: round.id,
       actor_member_id: memberId,
       event_type: 'turn_drop',
       payload: { paperCount: shuffled.length },
     });
 
-    return new Response(JSON.stringify({ ok: true, phase: 'picking', paperCount: shuffled.length }), {
+    const snapshot = await buildRoomSnapshot(admin, roomId);
+    return new Response(JSON.stringify(snapshot), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (err) {

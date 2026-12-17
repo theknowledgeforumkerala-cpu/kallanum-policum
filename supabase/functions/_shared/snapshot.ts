@@ -1,4 +1,54 @@
 // @ts-nocheck — Deno Edge Function runtime
+export async function resolveRoomContext(admin: any, input: { roomCode?: string; gameId?: string; roundId?: string }) {
+  let roomId: string | null = null;
+  let game: any = null;
+  let round: any = null;
+
+  if (input.roundId) {
+    const { data: r } = await admin.from('rounds').select('*').eq('id', input.roundId).single();
+    round = r;
+    if (r) {
+      const { data: g } = await admin.from('games').select('*').eq('id', r.game_id).single();
+      game = g;
+      roomId = g?.room_id ?? null;
+    }
+  } else if (input.gameId) {
+    const { data: g } = await admin.from('games').select('*').eq('id', input.gameId).single();
+    game = g;
+    roomId = g?.room_id ?? null;
+  } else if (input.roomCode) {
+    const { data: room } = await admin
+      .from('rooms')
+      .select('id')
+      .eq('code', String(input.roomCode).trim().toUpperCase())
+      .single();
+    if (room) {
+      roomId = room.id;
+      const { data: g } = await admin
+        .from('games')
+        .select('*')
+        .eq('room_id', roomId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .single();
+      game = g;
+    }
+  }
+
+  if (game && !round) {
+    const { data: r } = await admin
+      .from('rounds')
+      .select('*')
+      .eq('game_id', game.id)
+      .order('round_number', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    round = r;
+  }
+
+  return { roomId, game, round };
+}
+
 export async function buildRoomSnapshot(admin: any, roomId: string) {
   const { data: room } = await admin.from('rooms').select('*').eq('id', roomId).single();
   const { data: game } = await admin

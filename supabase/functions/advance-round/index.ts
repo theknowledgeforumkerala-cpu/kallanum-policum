@@ -1,16 +1,17 @@
 // @ts-nocheck — Deno Edge Function runtime
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
+import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
     const admin = createAdminClient();
-    const { gameId } = await req.json();
+    const { roomCode, gameId } = await req.json();
 
-    const { data: game } = await admin.from('games').select('*').eq('id', gameId).single();
-    if (!game) {
+    const { roomId, game } = await resolveRoomContext(admin, { roomCode, gameId });
+    if (!roomId || !game) {
       return new Response(JSON.stringify({ error: 'Game not found' }), {
         status: 404,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -20,7 +21,7 @@ Deno.serve(async (req) => {
     const { data: activePlayers } = await admin
       .from('game_players')
       .select('member_id, turn_order')
-      .eq('game_id', gameId)
+      .eq('game_id', game.id)
       .eq('is_removed', false)
       .order('turn_order', { ascending: true });
 
@@ -32,7 +33,7 @@ Deno.serve(async (req) => {
       const { data: scores } = await admin
         .from('score_history')
         .select('member_id, awarded_points')
-        .eq('game_id', gameId);
+        .eq('game_id', game.id);
 
       const totals = new Map<string, number>();
       for (const s of scores ?? []) {
@@ -50,9 +51,10 @@ Deno.serve(async (req) => {
           winner_member_ids: winners,
           completed_at: new Date().toISOString(),
         })
-        .eq('id', gameId);
+        .eq('id', game.id);
 
-      return new Response(JSON.stringify({ ok: true, completed: true, winners }), {
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
@@ -64,22 +66,19 @@ Deno.serve(async (req) => {
     await admin
       .from('games')
       .update({ current_round_number: nextRoundNumber, current_cycle: nextCycle })
-      .eq('id', gameId);
+      .eq('id', game.id);
 
-    const { data: nextRound } = await admin
-      .from('rounds')
-      .insert({
-        game_id: gameId,
-        round_number: nextRoundNumber,
-        cycle_number: nextCycle,
-        folder_member_id: nextFolder,
-        phase: 'fold_shake_drop',
-        fold_state: 'idle',
-      })
-      .select('*')
-      .single();
+    await admin.from('rounds').insert({
+      game_id: game.id,
+      round_number: nextRoundNumber,
+      cycle_number: nextCycle,
+      folder_member_id: nextFolder,
+      phase: 'fold_shake_drop',
+      fold_state: 'idle',
+    });
 
-    return new Response(JSON.stringify({ ok: true, completed: false, nextRound }), {
+    const snapshot = await buildRoomSnapshot(admin, roomId);
+    return new Response(JSON.stringify(snapshot), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (err) {

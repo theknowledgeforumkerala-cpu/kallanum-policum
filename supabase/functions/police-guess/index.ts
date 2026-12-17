@@ -1,16 +1,17 @@
 // @ts-nocheck — Deno Edge Function runtime
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
+import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
     const admin = createAdminClient();
-    const { roundId, policeMemberId, guessedMemberId } = await req.json();
+    const { roomCode, roundId, policeMemberId, guessedMemberId } = await req.json();
 
-    const { data: round } = await admin.from('rounds').select('*').eq('id', roundId).single();
-    if (!round || round.phase !== 'police_guess') {
+    const { roomId, round } = await resolveRoomContext(admin, { roomCode, roundId });
+    if (!roomId || !round || round.phase !== 'police_guess') {
       return new Response(JSON.stringify({ error: 'Round is not in police_guess phase' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -27,7 +28,7 @@ Deno.serve(async (req) => {
     const { data: guessedAssignment } = await admin
       .from('player_role_assignments')
       .select('game_roles!inner(is_thief)')
-      .eq('round_id', roundId)
+      .eq('round_id', round.id)
       .eq('member_id', guessedMemberId)
       .single();
 
@@ -35,7 +36,7 @@ Deno.serve(async (req) => {
     const outcome = isCorrect ? 'correct' : 'wrong';
 
     await admin.from('police_guesses').insert({
-      round_id: roundId,
+      round_id: round.id,
       police_member_id: policeMemberId,
       guessed_member_id: guessedMemberId,
       is_correct: isCorrect,
@@ -57,9 +58,10 @@ Deno.serve(async (req) => {
           Date.now() + (settings?.reveal_timer_sec ?? 20) * 1000
         ).toISOString(),
       })
-      .eq('id', roundId);
+      .eq('id', round.id);
 
-    return new Response(JSON.stringify({ ok: true, outcome }), {
+    const snapshot = await buildRoomSnapshot(admin, roomId);
+    return new Response(JSON.stringify(snapshot), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (err) {

@@ -1,6 +1,7 @@
 // @ts-nocheck — Deno Edge Function runtime
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
+import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -17,7 +18,19 @@ Deno.serve(async (req) => {
     }
 
     const admin = createAdminClient();
-    const { action, roomId, memberId } = await req.json();
+    const { action, roomCode, roomId: rawRoomId, memberId } = await req.json();
+
+    let roomId = rawRoomId;
+    if (!roomId && roomCode) {
+      const ctx = await resolveRoomContext(admin, { roomCode });
+      roomId = ctx.roomId;
+    }
+    if (!roomId) {
+      return new Response(JSON.stringify({ error: 'Room not found' }), {
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     if (action === 'heartbeat') {
       const { data: member, error: fetchErr } = await admin
@@ -75,20 +88,15 @@ Deno.serve(async (req) => {
         }
       }
 
-      return new Response(JSON.stringify({ ok: true, reconnected: wasDisconnected }), {
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
     if (action === 'tick') {
-      // Server-side sweep for missed heartbeats & expired grace periods
-      const { data: members } = await admin
-        .from('room_members')
-        .select('id, connection_status, last_heartbeat_at, grace_expires_at')
-        .eq('room_id', roomId)
-        .eq('is_spectator', false);
-
-      return new Response(JSON.stringify({ ok: true, checked: members?.length ?? 0 }), {
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }

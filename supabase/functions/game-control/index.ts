@@ -1,6 +1,7 @@
 // @ts-nocheck — Deno Edge Function runtime
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
+import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -17,23 +18,26 @@ Deno.serve(async (req) => {
     }
 
     const admin = createAdminClient();
-    const { action, gameId, memberId, roles, totalCycles, settings, isReady } = await req.json();
+    const body = await req.json();
+    const { action, roomCode, gameId, actorMemberId, memberId, roles, totalCycles, settings, isReady } = body;
+    const effectiveMemberId = actorMemberId ?? memberId;
 
-    const { data: game, error: gameErr } = await admin
-      .from('games')
-      .select('*, rooms!inner(host_member_id)')
-      .eq('id', gameId)
-      .single();
-
-    if (gameErr || !game) {
+    const { roomId, game } = await resolveRoomContext(admin, { roomCode, gameId });
+    if (!roomId || !game) {
       return new Response(JSON.stringify({ error: 'Game not found' }), {
         status: 404,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
+    const { data: room } = await admin
+      .from('rooms')
+      .select('host_member_id')
+      .eq('id', roomId)
+      .single();
+
     if (action === 'configure') {
-      if (memberId !== game.rooms.host_member_id) {
+      if (effectiveMemberId !== room?.host_member_id) {
         return new Response(JSON.stringify({ error: 'Host permission required' }), {
           status: 403,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -43,22 +47,22 @@ Deno.serve(async (req) => {
       const { data: activeMembers } = await admin
         .from('room_members')
         .select('id')
-        .eq('room_id', game.room_id)
+        .eq('room_id', roomId)
         .eq('is_spectator', false)
         .neq('connection_status', 'removed_due_to_disconnect');
 
       const playerCount = activeMembers?.length ?? 0;
       if (playerCount < 4 || playerCount > 15 || !Array.isArray(roles) || roles.length !== playerCount) {
         return new Response(
-          JSON.stringify({ error: 'Role count must equal active players (4–15).' }),
+          JSON.stringify({ error: `Role count (${roles?.length ?? 0}) must equal active players (${playerCount}, min 4).` }),
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
-      await admin.from('game_roles').delete().eq('game_id', gameId);
+      await admin.from('game_roles').delete().eq('game_id', game.id);
       await admin.from('game_roles').insert(
         roles.map((r, idx) => ({
-          game_id: gameId,
+          game_id: game.id,
           name_ml: r.nameMl,
           points: r.points,
           is_police: Boolean(r.isPolice),
@@ -75,7 +79,7 @@ Deno.serve(async (req) => {
           active_player_count: playerCount,
           total_rounds: playerCount * cycles,
         })
-        .eq('id', gameId);
+        .eq('id', game.id);
 
       if (settings) {
         await admin
@@ -89,10 +93,11 @@ Deno.serve(async (req) => {
             reconnect_grace_sec: settings.reconnectGraceSec ?? 60,
             video_mode: playerCount <= 10 ? 'video_voice' : 'voice_only',
           })
-          .eq('game_id', gameId);
+          .eq('game_id', game.id);
       }
 
-      return new Response(JSON.stringify({ ok: true }), {
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
@@ -110,7 +115,7 @@ Deno.serve(async (req) => {
           );
         }
 
-        await admin.from('room_members').update({ is_ready: false }).eq('id', memberId);
+        await admin.from('room_members').update({ is_ready: false }).eq('id', effectiveMemberId);
         await admin
           .from('games')
           .update({
@@ -120,23 +125,33 @@ Deno.serve(async (req) => {
             countdown_ends_at: null,
             is_join_locked: false,
           })
-          .eq('id', gameId);
+          .eq('id', game.id);
 
-        return new Response(JSON.stringify({ ok: true, status: 'lobby' }), {
+        const snapshot = await buildRoomSnapshot(admin, roomId);
+        return new Response(JSON.stringify(snapshot), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
 
-      await admin.from('room_members').update({ is_ready: true }).eq('id', memberId);
+      await admin.from('room_members').update({ is_ready: true }).eq('id', effectiveMemberId);
 
       const { data: members } = await admin
         .from('room_members')
         .select('id, is_ready')
-        .eq('room_id', game.room_id)
+        .eq('room_id', roomId)
         .eq('is_spectator', false)
         .neq('connection_status', 'removed_due_to_disconnect');
 
-      const allReady = (members?.length ?? 0) >= 4 && members.every((m) => m.is_ready);
+      const { count: roleCount } = await admin
+        .from('game_roles')
+        .select('*', { count: 'exact', head: true })
+        .eq('game_id', game.id);
+
+      const allReady =
+        (members?.length ?? 0) >= 4 &&
+        members.every((m) => m.is_ready) &&
+        (roleCount ?? 0) === (members?.length ?? 0);
+
       if (allReady && game.status === 'lobby') {
         await admin
           .from('games')
@@ -147,10 +162,11 @@ Deno.serve(async (req) => {
             countdown_ends_at: new Date(now + 8000).toISOString(),
             is_join_locked: false,
           })
-          .eq('id', gameId);
+          .eq('id', game.id);
       }
 
-      return new Response(JSON.stringify({ ok: true, allReady }), {
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
@@ -161,7 +177,7 @@ Deno.serve(async (req) => {
         await admin
           .from('games')
           .update({ status: 'ready_locked', is_join_locked: true })
-          .eq('id', gameId);
+          .eq('id', game.id);
       }
 
       if (
@@ -172,7 +188,7 @@ Deno.serve(async (req) => {
         const { data: active } = await admin
           .from('room_members')
           .select('id, turn_order, profile_id, player_profiles!inner(display_name)')
-          .eq('room_id', game.room_id)
+          .eq('room_id', roomId)
           .eq('is_spectator', false)
           .neq('connection_status', 'removed_due_to_disconnect')
           .order('turn_order', { ascending: true });
@@ -187,15 +203,16 @@ Deno.serve(async (req) => {
               countdown_ends_at: null,
               is_join_locked: false,
             })
-            .eq('id', gameId);
-          return new Response(JSON.stringify({ ok: true, aborted: true }), {
+            .eq('id', game.id);
+          const snapshot = await buildRoomSnapshot(admin, roomId);
+          return new Response(JSON.stringify(snapshot), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
         }
 
-        await admin.from('game_players').insert(
+        await admin.from('game_players').upsert(
           active.map((m, idx) => ({
-            game_id: gameId,
+            game_id: game.id,
             member_id: m.id,
             turn_order: idx,
             display_name: m.player_profiles.display_name,
@@ -212,10 +229,10 @@ Deno.serve(async (req) => {
             total_rounds: active.length * game.total_cycles,
             started_at: new Date(now).toISOString(),
           })
-          .eq('id', gameId);
+          .eq('id', game.id);
 
         await admin.from('rounds').insert({
-          game_id: gameId,
+          game_id: game.id,
           round_number: 1,
           cycle_number: 1,
           folder_member_id: active[0].id,
@@ -224,7 +241,8 @@ Deno.serve(async (req) => {
         });
       }
 
-      return new Response(JSON.stringify({ ok: true }), {
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
