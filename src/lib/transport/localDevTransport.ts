@@ -10,7 +10,7 @@ import {
   COUNTDOWN_TOTAL_MS,
   createNextRoundPlan,
   MIN_PLAYERS,
-  resolveVideoMode,
+  resolveAudioMode,
   validateGameRoles,
 } from '@/lib/game/stateMachine';
 import {
@@ -122,7 +122,7 @@ export class LocalDevTransport implements GameTransport {
         policeGuessTimerSec: 30,
         discussionTimerSec: 0,
         autoReveal: true,
-        videoMode: 'video_voice',
+        audioMode: resolveAudioMode(),
         heartbeatTimeoutSec: DEFAULT_HEARTBEAT_TIMEOUT_SEC,
         reconnectGraceSec: DEFAULT_RECONNECT_GRACE_SEC,
       },
@@ -185,7 +185,7 @@ export class LocalDevTransport implements GameTransport {
       removalReason: null,
     });
 
-    state.snapshot.settings.videoMode = resolveVideoMode(this.activeMembers(state).length);
+    state.snapshot.settings.audioMode = resolveAudioMode();
     return { memberId, snapshot: structuredClone(state.snapshot) };
   }
 
@@ -346,7 +346,7 @@ export class LocalDevTransport implements GameTransport {
 
   private handleRemovedMember(state: InternalRoomState, removedMemberId: string, nowMs: number) {
     const active = this.activeMembers(state);
-    state.snapshot.settings.videoMode = resolveVideoMode(active.length);
+    state.snapshot.settings.audioMode = resolveAudioMode();
 
     // Trim excess non-mandatory roles if roster shrank before/during game
     if (state.snapshot.roles.length > active.length) {

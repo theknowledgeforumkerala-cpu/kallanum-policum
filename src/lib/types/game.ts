@@ -27,7 +27,17 @@ export type RoundPhase =
 export type FoldState = 'idle' | 'folded' | 'shaken' | 'dropped';
 export type TurnAction = 'fold' | 'shake' | 'drop';
 export type GuessOutcome = 'correct' | 'wrong' | 'no_guess' | null;
-export type VideoMode = 'video_voice' | 'voice_only';
+export type AudioMode = 'voice_only';
+
+export interface ChatMessage {
+  id: string;
+  roomId: string;
+  memberId: string;
+  senderName: string;
+  senderAvatar: string;
+  text: string;
+  createdAt: string;
+}
 
 export interface GameRole {
   id: string;
@@ -62,7 +72,7 @@ export interface GameSettings {
   policeGuessTimerSec: number;
   discussionTimerSec: number;
   autoReveal: boolean;
-  videoMode: VideoMode;
+  audioMode: AudioMode;
   heartbeatTimeoutSec: number;
   reconnectGraceSec: number;
 }

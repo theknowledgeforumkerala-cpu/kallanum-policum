@@ -30,8 +30,10 @@ export const ML = {
     gameCompleted: 'കളി പൂർത്തിയായി',
   },
   comms: {
-    videoVoiceMode: 'Video + Voice (1–10 Players)',
-    voiceOnlyMode: 'Voice Only (11–15 Players)',
-    switchedToVoiceOnly: '11th player joined — Room switched to Voice Only mode.',
+    voiceOnlyMode: 'Audio-Only Voice Chat (1–15 Players)',
+    textChatTitle: 'Room Chat',
+    micOn: 'Mic On',
+    micOff: 'Mic Off',
+    reconnecting: 'Reconnecting...',
   },
 } as const;

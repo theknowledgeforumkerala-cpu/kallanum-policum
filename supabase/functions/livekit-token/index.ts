@@ -40,13 +40,13 @@ Deno.serve(async (req) => {
       .neq('connection_status', 'removed_due_to_disconnect');
 
     const totalPlayers = count ?? 1;
-    const videoMode = totalPlayers <= 10 ? 'video_voice' : 'voice_only';
+    const audioMode = 'voice_only';
 
     const apiKey = Deno.env.get('LIVEKIT_API_KEY') ?? '';
     const apiSecret = Deno.env.get('LIVEKIT_API_SECRET') ?? '';
     if (!apiKey || !apiSecret) {
       return new Response(
-        JSON.stringify({ error: 'LiveKit credentials not configured on server', videoMode }),
+        JSON.stringify({ error: 'LiveKit credentials not configured on server', audioMode }),
         { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -63,16 +63,13 @@ Deno.serve(async (req) => {
           roomJoin: true,
           canPublish: true,
           canSubscribe: true,
-          canPublishSources:
-            videoMode === 'video_voice'
-              ? ['camera', 'microphone', 'screen_share']
-              : ['microphone'],
+          canPublishSources: ['microphone'],
         },
       },
       apiSecret
     );
 
-    return new Response(JSON.stringify({ token, videoMode, totalPlayers }), {
+    return new Response(JSON.stringify({ token, audioMode, totalPlayers }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (err) {

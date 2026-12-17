@@ -207,8 +207,8 @@ Deno.serve(async (req) => {
         .single();
       if (joinErr) throw joinErr;
 
-      // Update video_mode if 11th player joined
-      if (activeGame && (count ?? 0) + 1 > 10) {
+      // Enforce permanent audio-only mode
+      if (activeGame) {
         await admin
           .from('game_settings')
           .update({ video_mode: 'voice_only' })

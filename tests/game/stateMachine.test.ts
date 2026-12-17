@@ -8,7 +8,7 @@ import {
   canSubmitPoliceGuess,
   computeCountdownState,
   createNextRoundPlan,
-  resolveVideoMode,
+  resolveAudioMode,
   validateGameRoles,
 } from '@/lib/game/stateMachine';
 import type { GameRole, RoundState } from '@/lib/types/game';
@@ -46,11 +46,8 @@ describe('Game State Machine & Start Countdown Lock', () => {
     expect(validateGameRoles(dupRoles, 4).ok).toBe(false);
   });
 
-  it('enforces 1-10 video+voice and 11-15 voice-only rule', () => {
-    expect(resolveVideoMode(4)).toBe('video_voice');
-    expect(resolveVideoMode(10)).toBe('video_voice');
-    expect(resolveVideoMode(11)).toBe('voice_only');
-    expect(resolveVideoMode(15)).toBe('voice_only');
+  it('enforces permanent audio-only voice mode for 4-15 players', () => {
+    expect(resolveAudioMode()).toBe('voice_only');
   });
 
   it('enforces 8-second start countdown with 0-4s cancellation and 4-8s irreversible lock', () => {

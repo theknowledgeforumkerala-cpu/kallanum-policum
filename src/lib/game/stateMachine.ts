@@ -1,4 +1,5 @@
 import type {
+  AudioMode,
   CountdownSnapshot,
   FoldState,
   GameRole,
@@ -6,17 +7,15 @@ import type {
   RoundPaperSlot,
   RoundState,
   TurnAction,
-  VideoMode,
 } from '@/lib/types/game';
 
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 15;
-export const VIDEO_PLAYER_LIMIT = 10;
 export const COUNTDOWN_LOCK_MS = 4_000;
 export const COUNTDOWN_TOTAL_MS = 8_000;
 
-export function resolveVideoMode(playerCount: number): VideoMode {
-  return playerCount <= VIDEO_PLAYER_LIMIT ? 'video_voice' : 'voice_only';
+export function resolveAudioMode(): AudioMode {
+  return 'voice_only';
 }
 
 export function validateGameRoles(

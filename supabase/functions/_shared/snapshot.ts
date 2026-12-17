@@ -152,7 +152,7 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
       policeGuessTimerSec: settings?.police_guess_timer_sec ?? 30,
       discussionTimerSec: settings?.discussion_timer_sec ?? 0,
       autoReveal: settings?.auto_reveal ?? true,
-      videoMode: settings?.video_mode ?? 'video_voice',
+      audioMode: 'voice_only' as const,
       heartbeatTimeoutSec: settings?.heartbeat_timeout_sec ?? 12,
       reconnectGraceSec: settings?.reconnect_grace_sec ?? 60,
     },

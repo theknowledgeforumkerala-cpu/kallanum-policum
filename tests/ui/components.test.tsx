@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { HostDashboard, MANDATORY_ROLES } from '@/features/host/HostDashboard';
 import { ScoreLedger } from '@/features/ledger/ScoreLedger';
 import { CommsPanel } from '@/features/comms/CommsPanel';
+import { MobileCommsDock } from '@/features/comms/MobileCommsDock';
 import { FamilyHistory } from '@/features/room/FamilyHistory';
 import type { RoomMember } from '@/lib/types/game';
 
@@ -38,7 +39,7 @@ describe('Stage 2-5 UI Components', () => {
           policeGuessTimerSec: 30,
           discussionTimerSec: 0,
           autoReveal: true,
-          videoMode: 'video_voice',
+          audioMode: 'voice_only',
           heartbeatTimeoutSec: 12,
           reconnectGraceSec: 60,
         }}
@@ -83,17 +84,19 @@ describe('Stage 2-5 UI Components', () => {
     expect(screen.getByText(/2000 pts/)).toBeInTheDocument();
   });
 
-  it('CommsPanel enforces 10-player video vs 11-player voice-only switch', () => {
+  it('CommsPanel enforces permanent audio-only mode with no camera controls', () => {
     const { rerender } = render(
-      <CommsPanel members={makeMembers(10)} currentMemberId="m-1" onReconnect={vi.fn()} />
-    );
-    expect(screen.getByLabelText('Toggle Camera')).toBeInTheDocument();
-
-    rerender(
-      <CommsPanel members={makeMembers(11)} currentMemberId="m-1" onReconnect={vi.fn()} />
+      <CommsPanel members={makeMembers(4)} currentMemberId="m-1" onReconnect={vi.fn()} />
     );
     expect(screen.queryByLabelText('Toggle Camera')).not.toBeInTheDocument();
-    expect(screen.getByText(/Room switched to Voice Only mode/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Toggle Microphone')).toBeInTheDocument();
+    expect(screen.getByText(/Audio-Only Voice Chat/)).toBeInTheDocument();
+
+    rerender(
+      <CommsPanel members={makeMembers(15)} currentMemberId="m-1" onReconnect={vi.fn()} />
+    );
+    expect(screen.queryByLabelText('Toggle Camera')).not.toBeInTheDocument();
+    expect(screen.getByText(/Audio-Only Voice Chat/)).toBeInTheDocument();
   });
 
   it('FamilyHistory renders lifetime leaderboard and police success rate', () => {
@@ -121,5 +124,36 @@ describe('Stage 2-5 UI Components', () => {
 
     expect(screen.getByText('5000')).toBeInTheDocument();
     expect(screen.getByText('75%')).toBeInTheDocument();
+  });
+
+  it('MobileCommsDock toggles mic, opens text chat, sends messages, and opens player list', () => {
+    render(
+      <MobileCommsDock
+        players={[
+          { id: 'p1', name: 'Muhammed', avatar: 'MU', isHost: true, isMe: true, mic: true },
+          { id: 'p2', name: 'Nihal', avatar: 'NI', isHost: false, isMe: false, mic: true },
+        ]}
+        currentMemberId="p1"
+        currentMemberName="Muhammed"
+        currentMemberAvatar="MU"
+      />
+    );
+
+    // Mic toggle starts enabled, toggles to muted
+    const micBtn = screen.getByLabelText('Mute Microphone');
+    fireEvent.click(micBtn);
+    expect(screen.getByLabelText('Unmute Microphone')).toBeInTheDocument();
+
+    // Open text chat drawer and send a message
+    fireEvent.click(screen.getByLabelText('Toggle Text Chat'));
+    expect(screen.getByText('Room Text Chat')).toBeInTheDocument();
+    const input = screen.getByPlaceholderText('Type a message...');
+    fireEvent.change(input, { target: { value: 'Ready to play!' } });
+    fireEvent.click(screen.getByLabelText('Send Message'));
+    expect(screen.getByText('Ready to play!')).toBeInTheDocument();
+
+    // Open player list drawer
+    fireEvent.click(screen.getByLabelText('Toggle Player List'));
+    expect(screen.getByText('Voice Players (2/15)')).toBeInTheDocument();
   });
 });

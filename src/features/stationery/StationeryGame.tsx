@@ -1,11 +1,12 @@
 // @ts-nocheck
 import React, { useState, useEffect } from 'react';
 import {
-  Plus, Minus, Copy, Check, Mic, MicOff, Video, VideoOff,
+  Plus, Minus, Copy, Check, Mic, MicOff,
   Volume2, VolumeX, Shield, Crown, ChevronRight, BookOpen,
   CheckCircle2, XCircle, Clock, RotateCcw, Lock, Share2, QrCode, Trophy,
   UserCheck, EyeOff, ScrollText, Search, Scale, Feather, Stethoscope, Award, Compass
 } from 'lucide-react';
+import { MobileCommsDock } from '@/features/comms/MobileCommsDock';
 
 // ============================================================================
 // 1. WEB AUDIO API SOUND SYNTHESIZER (Tactile paper & fountain pen sounds)
@@ -172,10 +173,10 @@ const MANGLISH_MAP = {
 };
 
 const INITIAL_PLAYERS = [
-  { id: 'p1', name: 'Muhammed', avatar: 'MU', isHost: true, isMe: true, mic: true, cam: true, score: 0 },
-  { id: 'p2', name: 'Nihal', avatar: 'NI', isHost: false, isMe: false, mic: true, cam: true, score: 0 },
-  { id: 'p3', name: 'Ameen', avatar: 'AM', isHost: false, isMe: false, mic: false, cam: true, score: 0 },
-  { id: 'p4', name: 'Salman', avatar: 'SA', isHost: false, isMe: false, mic: true, cam: false, score: 0 },
+  { id: 'p1', name: 'Muhammed', avatar: 'MU', isHost: true, isMe: true, mic: true, score: 0 },
+  { id: 'p2', name: 'Nihal', avatar: 'NI', isHost: false, isMe: false, mic: true, score: 0 },
+  { id: 'p3', name: 'Ameen', avatar: 'AM', isHost: false, isMe: false, mic: false, score: 0 },
+  { id: 'p4', name: 'Salman', avatar: 'SA', isHost: false, isMe: false, mic: true, score: 0 },
 ];
 
 const EXTRA_NAMES = [
@@ -479,7 +480,7 @@ export default function App() {
     const id = `p${players.length + 1}`;
     setPlayers((prev) => [
       ...prev,
-      { id, name: template.name, avatar: template.avatar, isHost: false, isMe: false, mic: true, cam: prev.length < 10, score: 0 },
+      { id, name: template.name, avatar: template.avatar, isHost: false, isMe: false, mic: true, score: 0 },
     ]);
     setReadyMap((prev) => ({ ...prev, [id]: true }));
   };
@@ -835,11 +836,9 @@ export default function App() {
               <div className="text-xs font-extrabold uppercase tracking-wider text-[#1F2D3D]">
                 Joining Area ({players.length} Players)
               </div>
-              {players.length > 10 && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#B84A39]/12 text-[#B84A39] text-[10px] font-bold">
-                  Voice Only Mode (11–15)
-                </span>
-              )}
+              <span className="px-2.5 py-0.5 rounded-full bg-[#2F6F73]/12 text-[#2F6F73] text-[10px] font-bold">
+                Audio-Only Voice (1–15)
+              </span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2.5 max-h-[300px] lg:max-h-[380px] overflow-y-auto pr-1">
@@ -851,7 +850,7 @@ export default function App() {
                     className="bg-[#F7F1E1]/65 border border-[#1F2D3D]/15 rounded-xl p-2.5 flex items-center gap-2.5 relative hover:border-[#2F6F73]/50 transition"
                   >
                     {p.isHost && <Crown className="w-3.5 h-3.5 text-[#C9972C] absolute top-2 right-2" />}
-                    <div className="w-10 h-10 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 flex items-center justify-center text-xl shrink-0">
+                    <div className="w-10 h-10 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 flex items-center justify-center text-xs font-extrabold shrink-0">
                       {p.avatar}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -861,8 +860,6 @@ export default function App() {
                           {isReady ? 'READY' : 'WAITING'}
                         </span>
                         {p.mic ? <Mic className="w-3 h-3 text-[#1F2D3D]/55" /> : <MicOff className="w-3 h-3 text-[#B84A39]" />}
-                        {players.length <= 10 &&
-                          (p.cam ? <Video className="w-3 h-3 text-[#1F2D3D]/55" /> : <VideoOff className="w-3 h-3 text-[#1F2D3D]/30" />)}
                       </div>
                     </div>
                   </div>
@@ -1627,8 +1624,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Responsive Content Area */}
-      <main className="flex-1 flex flex-col w-full">
+      {/* Main Responsive Content Area (pb-20 keeps main actions clear of persistent bottom comms bar) */}
+      <main className="flex-1 flex flex-col w-full pb-20">
         {page === 'lobby' && renderLobby()}
         {page === 'gameplay' && renderGameplay()}
         {page === 'picking' && renderPicking()}
@@ -1636,6 +1633,13 @@ export default function App() {
         {page === 'reveal' && renderReveal()}
         {page === 'ledger' && renderLedger()}
       </main>
+
+      <MobileCommsDock
+        players={players}
+        currentMemberId={(players.find((p) => p.isMe) || players[0]).id}
+        currentMemberName={(players.find((p) => p.isMe) || players[0]).name}
+        currentMemberAvatar={(players.find((p) => p.isMe) || players[0]).avatar}
+      />
     </div>
   );
 }

@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
             auto_reveal: settings.autoReveal ?? true,
             heartbeat_timeout_sec: settings.heartbeatTimeoutSec ?? 12,
             reconnect_grace_sec: settings.reconnectGraceSec ?? 60,
-            video_mode: playerCount <= 10 ? 'video_voice' : 'voice_only',
+            video_mode: 'voice_only',
           })
           .eq('game_id', game.id);
       }
