@@ -189,6 +189,11 @@ export class LocalDevTransport implements GameTransport {
     return { memberId, snapshot: structuredClone(state.snapshot) };
   }
 
+  async getSnapshot(input: { roomCode: string }) {
+    const state = this.getRoom(input.roomCode);
+    return structuredClone(state.snapshot);
+  }
+
   async configureGame(input: {
     roomCode: string;
     actorMemberId: string;

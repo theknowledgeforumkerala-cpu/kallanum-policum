@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User, Home, KeyRound, PlusCircle, LogIn, HelpCircle, BookOpen, Globe, LogOut } from 'lucide-react';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { ML } from '@/lib/i18n/ml';
+import { getSupabaseClient } from '@/lib/supabase/client';
 import { SupabaseTransport } from '@/lib/transport/supabaseTransport';
 import { LocalDevTransport } from '@/lib/transport/localDevTransport';
 import type { GameTransport, RoomSnapshot } from '@/lib/transport/types';
@@ -65,6 +67,19 @@ export function App() {
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [restoringSession, setRestoringSession] = useState(() => Boolean(loadRoomSession()));
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const channelRef = useRef<RealtimeChannel | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+
+  const applySnapshot = useCallback((next: RoomSnapshot, broadcast = false) => {
+    setSnapshot(next);
+    if (broadcast && channelRef.current) {
+      void channelRef.current.send({
+        type: 'broadcast',
+        event: 'snapshot_sync',
+        payload: next,
+      });
+    }
+  }, []);
 
   // Restore active room session across page refreshes until user explicitly clicks Exit Room
   useEffect(() => {
@@ -88,20 +103,119 @@ export function App() {
       });
   }, [transport]);
 
+  // Dual-layer ultra-fast Realtime sync: instant Broadcast (<50ms) + Postgres Changes fallback
+  useEffect(() => {
+    if (!snapshot?.roomId || import.meta.env.VITE_LOCAL_DEV_MODE === 'true') return;
+
+    const client = getSupabaseClient();
+    const roomId = snapshot.roomId;
+    const gameId = snapshot.gameId;
+    const roomCode = snapshot.roomCode;
+
+    const scheduleRefresh = () => {
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = window.setTimeout(() => {
+        transport.getSnapshot({ roomCode }).then((next) => setSnapshot(next)).catch(() => {});
+      }, 60);
+    };
+
+    const channel = client
+      .channel(`room:${roomId}`, { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'snapshot_sync' }, ({ payload }) => {
+        if (payload && typeof payload === 'object') {
+          setSnapshot(payload as RoomSnapshot);
+        }
+      })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'room_members', filter: `room_id=eq.${roomId}` },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'games', filter: `room_id=eq.${roomId}` },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'rounds', filter: `game_id=eq.${gameId}` },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'round_papers' },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'game_roles', filter: `game_id=eq.${gameId}` },
+        scheduleRefresh
+      )
+      .subscribe();
+
+    channelRef.current = channel;
+    return () => {
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+      channelRef.current = null;
+      void client.removeChannel(channel);
+    };
+  }, [snapshot?.roomId, snapshot?.gameId, snapshot?.roomCode, transport]);
+
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
+  // Only Host triggers server countdown boundary transitions (4s lock & 8s launch), avoiding N-client polling
   useEffect(() => {
-    if (!snapshot || !memberId) return;
-    if (
-      snapshot.countdown.status === 'start_countdown' ||
-      snapshot.countdown.status === 'ready_locked'
-    ) {
-      transport.tickCountdown({ roomCode: snapshot.roomCode }).then(setSnapshot).catch(() => {});
+    if (!snapshot || !memberId || snapshot.hostMemberId !== memberId) return;
+    const status = snapshot.countdown.status;
+    if (status !== 'start_countdown' && status !== 'ready_locked') return;
+
+    const lockMs = snapshot.countdown.countdownLockAt ? Date.parse(snapshot.countdown.countdownLockAt) : 0;
+    const endsMs = snapshot.countdown.countdownEndsAt ? Date.parse(snapshot.countdown.countdownEndsAt) : 0;
+    const now = Date.now();
+
+    const timers: number[] = [];
+    if (status === 'start_countdown' && lockMs > now) {
+      timers.push(
+        window.setTimeout(() => {
+          transport
+            .tickCountdown({ roomCode: snapshot.roomCode })
+            .then((next) => applySnapshot(next, true))
+            .catch(() => {});
+        }, lockMs - now + 60)
+      );
     }
-  }, [nowMs, snapshot?.roomCode, snapshot?.countdown.status, memberId, transport]);
+    if (endsMs > now) {
+      timers.push(
+        window.setTimeout(() => {
+          transport
+            .tickCountdown({ roomCode: snapshot.roomCode })
+            .then((next) => applySnapshot(next, true))
+            .catch(() => {});
+        }, endsMs - now + 80)
+      );
+    } else {
+      transport
+        .tickCountdown({ roomCode: snapshot.roomCode })
+        .then((next) => applySnapshot(next, true))
+        .catch(() => {});
+    }
+
+    return () => {
+      for (const t of timers) window.clearTimeout(t);
+    };
+  }, [
+    snapshot?.roomCode,
+    snapshot?.hostMemberId,
+    snapshot?.countdown.status,
+    snapshot?.countdown.countdownLockAt,
+    snapshot?.countdown.countdownEndsAt,
+    memberId,
+    transport,
+    applySnapshot,
+  ]);
 
   const runAction = async (key: string, fn: () => Promise<void>) => {
     setErrorMsg(null);
@@ -140,7 +254,7 @@ export function App() {
         displayName,
       });
       saveRoomSession(code, res.memberId, displayName.trim());
-      setSnapshot(res.snapshot);
+      applySnapshot(res.snapshot, true);
       setMemberId(res.memberId);
     });
   };
@@ -162,7 +276,7 @@ export function App() {
         memberId,
         action,
       });
-      setSnapshot(next);
+      applySnapshot(next, true);
     });
   };
 
@@ -175,7 +289,7 @@ export function App() {
         memberId,
         paperIndex,
       });
-      setSnapshot(res.snapshot);
+      applySnapshot(res.snapshot, true);
       setMySecretRole(res.mySecretRole);
     });
   };
@@ -397,7 +511,7 @@ export function App() {
                   roomCode: snapshot.roomCode,
                   memberId,
                 });
-                setSnapshot(next);
+                applySnapshot(next, true);
               })
             }
           />
@@ -417,7 +531,7 @@ export function App() {
                       memberId,
                       isReady,
                     });
-                    setSnapshot(next);
+                    applySnapshot(next, true);
                   })
                 }
               />
@@ -438,7 +552,7 @@ export function App() {
                         totalCycles,
                         settings,
                       });
-                      setSnapshot(next);
+                      applySnapshot(next, true);
                     })
                   }
                 />
@@ -461,7 +575,7 @@ export function App() {
                       policeMemberId: memberId,
                       guessedMemberId,
                     });
-                    setSnapshot(next);
+                    applySnapshot(next, true);
                   })
                 }
                 onRevealRole={() =>
@@ -471,7 +585,7 @@ export function App() {
                       memberId,
                     });
                     playNostalgicSound('reveal');
-                    setSnapshot(next);
+                    applySnapshot(next, true);
                   })
                 }
               />
@@ -491,7 +605,7 @@ export function App() {
                         roomCode: snapshot.roomCode,
                         actorMemberId: memberId,
                       });
-                      setSnapshot(next);
+                      applySnapshot(next, true);
                     })
                   }
                 />

@@ -41,6 +41,7 @@ export interface GameTransport {
     memberId: string;
     snapshot: RoomSnapshot;
   }>;
+  getSnapshot(input: { roomCode: string }): Promise<RoomSnapshot>;
   configureGame(input: {
     roomCode: string;
     actorMemberId: string;

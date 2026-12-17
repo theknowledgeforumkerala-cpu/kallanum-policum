@@ -50,40 +50,47 @@ export async function resolveRoomContext(admin: any, input: { roomCode?: string;
 }
 
 export async function buildRoomSnapshot(admin: any, roomId: string) {
-  const { data: room } = await admin.from('rooms').select('*').eq('id', roomId).single();
-  const { data: game } = await admin
-    .from('games')
-    .select('*')
-    .eq('room_id', roomId)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .single();
+  const [{ data: room }, { data: game }] = await Promise.all([
+    admin.from('rooms').select('*').eq('id', roomId).single(),
+    admin
+      .from('games')
+      .select('*')
+      .eq('room_id', roomId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single(),
+  ]);
 
-  const { data: settings } = await admin
-    .from('game_settings')
-    .select('*')
-    .eq('game_id', game.id)
-    .maybeSingle();
-
-  const { data: membersRaw } = await admin
-    .from('room_members')
-    .select('*, player_profiles!inner(display_name, avatar_config)')
-    .eq('room_id', roomId)
-    .order('turn_order', { ascending: true });
-
-  const { data: rolesRaw } = await admin
-    .from('game_roles')
-    .select('*')
-    .eq('game_id', game.id)
-    .order('slot_index', { ascending: true });
-
-  const { data: roundRaw } = await admin
-    .from('rounds')
-    .select('*')
-    .eq('game_id', game.id)
-    .order('round_number', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const [
+    { data: settings },
+    { data: membersRaw },
+    { data: rolesRaw },
+    { data: roundRaw },
+    { data: scoresRaw },
+  ] = await Promise.all([
+    admin.from('game_settings').select('*').eq('game_id', game.id).maybeSingle(),
+    admin
+      .from('room_members')
+      .select('*, player_profiles!inner(display_name, avatar_config)')
+      .eq('room_id', roomId)
+      .order('turn_order', { ascending: true }),
+    admin
+      .from('game_roles')
+      .select('*')
+      .eq('game_id', game.id)
+      .order('slot_index', { ascending: true }),
+    admin
+      .from('rounds')
+      .select('*')
+      .eq('game_id', game.id)
+      .order('round_number', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from('score_history')
+      .select('*, game_roles!inner(name_ml)')
+      .eq('game_id', game.id),
+  ]);
 
   let papers: any[] = [];
   if (roundRaw) {
@@ -98,11 +105,6 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
       pickedAt: p.picked_at,
     }));
   }
-
-  const { data: scoresRaw } = await admin
-    .from('score_history')
-    .select('*, game_roles!inner(name_ml)')
-    .eq('game_id', game.id);
 
   return {
     roomId: room.id,

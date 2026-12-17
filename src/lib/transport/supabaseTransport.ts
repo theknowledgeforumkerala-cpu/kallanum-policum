@@ -2,15 +2,23 @@ import { getSupabaseClient } from '@/lib/supabase/client';
 import type { GameRole, GameSettings, TurnAction } from '@/lib/types/game';
 import type { GameTransport, RoomSnapshot } from '@/lib/transport/types';
 
+let sessionReadyPromise: Promise<void> | null = null;
+
 async function ensureAuthSession() {
   const client = getSupabaseClient();
-  const { data } = await client.auth.getSession();
-  if (!data.session) {
-    const { error } = await client.auth.signInAnonymously();
-    if (error) {
-      throw new Error(`Authentication failed: ${error.message}`);
-    }
+  if (!sessionReadyPromise) {
+    sessionReadyPromise = (async () => {
+      const { data } = await client.auth.getSession();
+      if (!data.session) {
+        const { error } = await client.auth.signInAnonymously();
+        if (error) {
+          sessionReadyPromise = null;
+          throw new Error(`Authentication failed: ${error.message}`);
+        }
+      }
+    })();
   }
+  await sessionReadyPromise;
   return client;
 }
 
@@ -34,6 +42,13 @@ export class SupabaseTransport implements GameTransport {
   joinRoom(input: { roomCode: string; displayName: string; profileId?: string }) {
     return invokeFunction<{ memberId: string; snapshot: RoomSnapshot }>('room-manage', {
       action: 'join',
+      ...input,
+    });
+  }
+
+  getSnapshot(input: { roomCode: string }) {
+    return invokeFunction<RoomSnapshot>('room-manage', {
+      action: 'snapshot',
       ...input,
     });
   }

@@ -37,6 +37,21 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { action } = body;
 
+    if (action === 'snapshot') {
+      const code = String(body.roomCode ?? '').trim().toUpperCase();
+      const { data: room } = await admin.from('rooms').select('id').eq('code', code).single();
+      if (!room) {
+        return new Response(JSON.stringify({ error: 'Room not found' }), {
+          status: 404,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const snapshot = await buildRoomSnapshot(admin, room.id);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     // Ensure player_profile exists for auth.uid()
     let { data: profile } = await admin
       .from('player_profiles')
