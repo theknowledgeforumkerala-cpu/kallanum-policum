@@ -26,7 +26,17 @@ async function invokeFunction<T>(name: string, body: Record<string, unknown>): P
   const client = await ensureAuthSession();
   const { data, error } = await client.functions.invoke<T>(name, { body });
   if (error) {
-    throw new Error(error.message || `Edge function '${name}' failed.`);
+    let serverMessage = error.message;
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === 'function') {
+        const parsed = await ctx.json();
+        if (parsed?.error) serverMessage = String(parsed.error);
+      }
+    } catch {
+      // Keep default error message if response body is not JSON
+    }
+    throw new Error(serverMessage || `Edge function '${name}' failed.`);
   }
   return data as T;
 }

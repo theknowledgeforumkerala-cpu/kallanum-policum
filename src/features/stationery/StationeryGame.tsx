@@ -430,8 +430,14 @@ export default function StationeryGame() {
           setSavedSession(null);
         }
       })
-      .catch(() => {
-        // Keep savedSession so user can tap Rejoin if offline momentarily
+      .catch((err) => {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.toLowerCase().includes('closed') || msg.toLowerCase().includes('not found')) {
+          safeStorage.remove(SESSION_KEY);
+          setSavedSession(null);
+          setNoticeMsg('Your previous room was closed or no longer exists. Create a new room to play.');
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingAction(null);
@@ -787,7 +793,17 @@ export default function StationeryGame() {
       persistSession(res.snapshot.roomCode, res.memberId, name, res.snapshot.roomName);
       setPendingEntry(null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to join room.');
+      const msg = err instanceof Error ? err.message : 'Failed to join room.';
+      if (msg.toLowerCase().includes('closed')) {
+        setErrorMsg('This room is closed. Please create a new room or join another active room.');
+        safeStorage.remove(SESSION_KEY);
+        setSavedSession(null);
+      } else if (msg.toLowerCase().includes('not found')) {
+        setErrorMsg('No room found with that code. Please check the code or create a new room.');
+      } else {
+        setErrorMsg(msg);
+      }
+      setPendingEntry(null);
     } finally {
       setLoadingAction(null);
     }
@@ -1149,9 +1165,23 @@ export default function StationeryGame() {
 
         <div className="lg:col-span-6 space-y-3.5 max-w-md w-full mx-auto">
           {errorMsg && (
-            <div className="rounded-xl bg-[#B84A39]/12 border border-[#B84A39]/35 px-3.5 py-2.5 text-xs font-bold text-[#B84A39] flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
+            <div className="rounded-xl bg-[#B84A39]/12 border border-[#B84A39]/35 px-3.5 py-2.5 text-xs font-bold text-[#B84A39] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+              {(errorMsg.toLowerCase().includes('closed') || errorMsg.toLowerCase().includes('no room found')) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg(null);
+                    requestCreateRoom();
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#1F2D3D] text-[#F7F1E1] text-[10px] font-extrabold shrink-0 hover:bg-[#2a3b4f]"
+                >
+                  Create New Room
+                </button>
+              )}
             </div>
           )}
 

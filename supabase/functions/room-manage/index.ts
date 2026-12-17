@@ -139,16 +139,22 @@ Deno.serve(async (req) => {
         .eq('code', code)
         .single();
       if (roomErr || !room) {
-        return new Response(JSON.stringify({ error: 'Room not found' }), {
-          status: 404,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
+        return new Response(
+          JSON.stringify({ error: 'Room not found. Check the code or create a new room.' }),
+          {
+            status: 404,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          }
+        );
       }
       if (room.is_closed) {
-        return new Response(JSON.stringify({ error: 'This room has been closed by the Host.' }), {
-          status: 403,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
+        return new Response(
+          JSON.stringify({ error: 'This room has been closed by the Host. Please create a new room.' }),
+          {
+            status: 403,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          }
+        );
       }
 
       const { data: activeGame } = await admin
