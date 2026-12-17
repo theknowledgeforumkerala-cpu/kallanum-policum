@@ -1,6 +1,6 @@
 import { Eye, Hand, Search, Sparkles } from 'lucide-react';
 import { ML } from '@/lib/i18n/ml';
-import { Table3D } from '@/features/game/Table3D';
+import { RealisticPaperTable } from '@/features/game/RealisticPaperTable';
 import { ConnectionBanner } from '@/features/comms/ConnectionBanner';
 import type { GameRole, TurnAction } from '@/lib/types/game';
 import type { RoomSnapshot } from '@/lib/transport/types';
@@ -60,19 +60,14 @@ export function GameTableView({
         </div>
       )}
 
-      {/* 3D Virtual Table with Nostalgic Kerala Room Backdrop */}
-      <div
-        className="rounded-2xl p-2 bg-cover bg-center shadow-lg border-2 border-[#6E472B]/50"
-        style={{ backgroundImage: "url('/assets/wooden-table-bg.jpg')" }}
-      >
-        <Table3D
-          members={snapshot.members}
-          papers={snapshot.papers}
-          foldState={round.foldState}
-          canPick={canPick}
-          onPickPaper={onPickPaper}
-        />
-      </div>
+      {/* Realistic Tactile Paper Table (No Fake 3D) */}
+      <RealisticPaperTable
+        members={snapshot.members}
+        papers={snapshot.papers}
+        foldState={round.foldState}
+        canPick={canPick}
+        onPickPaper={onPickPaper}
+      />
 
       {/* Phase A/C: Fold -> Shake -> Drop (Antique-Gold Glowing Pill Buttons) */}
       {round.phase === 'fold_shake_drop' && isFolder && !round.isPausedForDisconnect && (
