@@ -476,7 +476,18 @@ export default function StationeryGame() {
   const refreshSnapshot = useCallback(async (code: string) => {
     try {
       const snap = await transport.getSnapshot({ roomCode: code });
-      setSnapshot(snap);
+      setSnapshot((prev) => {
+        if (!prev) return snap;
+        // Preserve known avatarUrls if an edge function returns a partial member object
+        const prevAvatars = new Map(prev.members.map((m) => [m.id, m.avatarUrl]));
+        return {
+          ...snap,
+          members: snap.members.map((m) => ({
+            ...m,
+            avatarUrl: m.avatarUrl ?? prevAvatars.get(m.id) ?? null,
+          })),
+        };
+      });
     } catch {
       // Transient network error handled by connection monitor
     }
@@ -524,10 +535,23 @@ export default function StationeryGame() {
   useEffect(() => {
     if (!snapshot?.roomCode || !memberId) return;
     const isHost = memberId === snapshot.hostMemberId;
+    const applySnap = (snap: RoomSnapshot) => {
+      setSnapshot((prev) => {
+        if (!prev) return snap;
+        const prevAvatars = new Map(prev.members.map((m) => [m.id, m.avatarUrl]));
+        return {
+          ...snap,
+          members: snap.members.map((m) => ({
+            ...m,
+            avatarUrl: m.avatarUrl ?? prevAvatars.get(m.id) ?? null,
+          })),
+        };
+      });
+    };
     const id = window.setInterval(() => {
-      transport.sendHeartbeat({ roomCode: snapshot.roomCode, memberId }).then(setSnapshot).catch(() => {});
+      transport.sendHeartbeat({ roomCode: snapshot.roomCode, memberId }).then(applySnap).catch(() => {});
       if (isHost) {
-        transport.tickConnections({ roomCode: snapshot.roomCode }).then(setSnapshot).catch(() => {});
+        transport.tickConnections({ roomCode: snapshot.roomCode }).then(applySnap).catch(() => {});
       }
     }, 5000);
     return () => window.clearInterval(id);
