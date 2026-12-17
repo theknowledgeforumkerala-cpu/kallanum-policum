@@ -362,7 +362,7 @@ export default function App() {
   // Page 6: Handwritten Score Ledger & History
   const [roundEntries, setRoundEntries] = useState([]);
   const [roundHistory, setRoundHistory] = useState([]);
-  const [penRowIdx, setPenRowIdx] = useState(0);
+  const [penColIdx, setPenColIdx] = useState(0);
   const [autoAdvanceLedger, setAutoAdvanceLedger] = useState(false);
   const [ledgerCountdown, setLedgerCountdown] = useState(6);
   const [mobileLedgerTab, setMobileLedgerTab] = useState('round'); // 'round' | 'leaderboard'
@@ -386,6 +386,7 @@ export default function App() {
     if (page !== 'lobby' || countdown === null) return;
     if (countdown === 0) {
       setCountdown(null);
+      setRoundHistory([]);
       startFreshRound(1, 0);
       setPage('gameplay');
       return;
@@ -413,24 +414,24 @@ export default function App() {
   }, [page, allRevealed, revealAutoTimer]);
 
   useEffect(() => {
-    if (page !== 'ledger' || roundEntries.length === 0) return;
-    if (penRowIdx >= roundEntries.length) return;
+    if (page !== 'ledger' || players.length === 0) return;
+    if (penColIdx >= players.length) return;
     const t = setTimeout(() => {
       audio.playPen();
-      setPenRowIdx((i) => i + 1);
-    }, 620);
+      setPenColIdx((i) => i + 1);
+    }, 520);
     return () => clearTimeout(t);
-  }, [page, roundEntries, penRowIdx]);
+  }, [page, players.length, penColIdx]);
 
   useEffect(() => {
-    if (page !== 'ledger' || !autoAdvanceLedger || penRowIdx < roundEntries.length) return;
+    if (page !== 'ledger' || !autoAdvanceLedger || penColIdx < players.length) return;
     if (ledgerCountdown <= 0) {
       handleStartNextRound();
       return;
     }
     const t = setTimeout(() => setLedgerCountdown((c) => c - 1), 1000);
     return () => clearTimeout(t);
-  }, [page, autoAdvanceLedger, penRowIdx, ledgerCountdown, roundEntries.length]);
+  }, [page, autoAdvanceLedger, penColIdx, ledgerCountdown, players.length]);
 
   const startFreshRound = (rNum, tIdx) => {
     setRoundNumber(rNum);
@@ -448,7 +449,7 @@ export default function App() {
     setAllRevealed(false);
     setRevealAutoTimer(null);
     setRoundEntries([]);
-    setPenRowIdx(0);
+    setPenColIdx(0);
     setLedgerCountdown(6);
   };
 
@@ -648,6 +649,7 @@ export default function App() {
       };
     });
 
+    const roundScoresMap = Object.fromEntries(entries.map((e) => [e.playerId, e.earned]));
     setPlayers((prev) =>
       prev.map((p) => {
         const e = entries.find((x) => x.playerId === p.id);
@@ -655,11 +657,16 @@ export default function App() {
       })
     );
     setRoundHistory((prev) => [
-      { round: roundNumber, cycle: currentCycle, verdict: correct ? 'Police Caught Thief' : 'Thief Escaped' },
-      ...prev.slice(0, 5),
+      ...prev,
+      {
+        round: roundNumber,
+        cycle: currentCycle,
+        verdict: correct ? 'Police Caught Thief' : 'Thief Escaped',
+        scores: roundScoresMap,
+      },
     ]);
     setRoundEntries(entries);
-    setPenRowIdx(0);
+    setPenColIdx(0);
     setLedgerCountdown(6);
     setPage('ledger');
   };
@@ -1329,162 +1336,235 @@ export default function App() {
     </div>
   );
 
-  // --- PAGE 6: HANDWRITTEN SCORE LEDGER (Open Two-Page Book on PC, Tabbed on Mobile) ---
-  const renderLedger = () => (
-    <div className="flex-1 w-full max-w-5xl mx-auto p-4 lg:p-6 flex flex-col animate-page">
-      {/* Mobile Tab Switcher */}
-      <div className="flex lg:hidden bg-[#FFFDF7] border border-[#1F2D3D]/15 rounded-xl p-1 mb-3">
-        <button
-          onClick={() => setMobileLedgerTab('round')}
-          className={`flex-1 py-1.5 rounded-lg text-xs font-extrabold transition ${
-            mobileLedgerTab === 'round' ? 'bg-[#1F2D3D] text-[#F7F1E1]' : 'text-[#1F2D3D]/60'
-          }`}
-        >
-          Round Ledger
-        </button>
-        <button
-          onClick={() => setMobileLedgerTab('leaderboard')}
-          className={`flex-1 py-1.5 rounded-lg text-xs font-extrabold transition ${
-            mobileLedgerTab === 'leaderboard' ? 'bg-[#1F2D3D] text-[#F7F1E1]' : 'text-[#1F2D3D]/60'
-          }`}
-        >
-          Leaderboard
-        </button>
-      </div>
+  // --- PAGE 6: HANDWRITTEN SCORE LEDGER (Horizontal Scorebook + Open Book Spread) ---
+  const renderLedger = () => {
+    const formatCellScore = (val) => (val === 0 ? '000' : String(val));
 
-      {/* Open Notebook Spread */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1">
-        {/* LEFT PAGE: Animated Round Ledger */}
-        <div
-          className={`ruled-ledger rounded-3xl border-2 border-[#1F2D3D]/25 paper-card-shadow flex flex-col overflow-hidden relative min-h-[380px] ${
-            mobileLedgerTab === 'leaderboard' ? 'hidden lg:flex' : 'flex'
-          }`}
-        >
-          <div className="pl-11 pr-4 pt-3.5 pb-2 border-b border-[#1F2D3D]/15 flex items-center justify-between">
-            <div>
-              <div className="font-hand text-2xl font-bold text-[#1F2D3D] leading-none">
-                Round {roundNumber} Ledger
-              </div>
-              <div className="text-[10px] font-bold text-[#B84A39] uppercase tracking-wider mt-0.5">
-                {isGuessCorrect ? 'Police caught Thief (+100)' : 'Thief escaped (+100)'}
-              </div>
-            </div>
-            <BookOpen className="w-5 h-5 text-[#2F6F73]" />
-          </div>
+    const getVisibleCumulativeTotal = (playerId, colIdx) => {
+      return roundHistory.reduce((sum, h, rowIdx) => {
+        const isLatestRow = rowIdx === roundHistory.length - 1;
+        if (isLatestRow && colIdx >= penColIdx) return sum;
+        return sum + (h.scores?.[playerId] ?? 0);
+      }, 0);
+    };
 
-          <div className="pl-11 pr-4 h-[34px] flex items-center text-[10px] font-extrabold uppercase tracking-wider text-[#1F2D3D]/50">
-            <span className="flex-1">Player (Role)</span>
-            <span className="w-14 text-right">Round</span>
-            <span className="w-14 text-right">Total</span>
-          </div>
-
-          <div className="pl-11 pr-4 flex-1 overflow-y-auto relative">
-            {roundEntries.slice(0, penRowIdx).map((e, i) => (
-              <div
-                key={e.playerId}
-                className="h-[34px] flex items-center font-hand text-xl text-[#1F2D3D]"
-                style={{ transform: `rotate(${i % 2 === 0 ? -0.45 : 0.4}deg)` }}
-              >
-                <span className="flex-1 truncate pr-2">
-                  {e.name} <span className="text-sm text-[#1F2D3D]/60">({e.roleName})</span>
-                </span>
-                <span className={`w-14 text-right font-bold ${e.earned > 0 ? 'text-[#2F6F73]' : 'text-[#B84A39]'}`}>
-                  +{e.earned}
-                </span>
-                <span className="w-14 text-right font-bold text-[#C9972C]">{e.total}</span>
-              </div>
-            ))}
-
-            {penRowIdx < roundEntries.length && (
-              <div className="mt-1 flex justify-end pr-4 animate-pen pointer-events-none">
-                <InkPenIcon />
-              </div>
-            )}
-          </div>
-
-          <div className="pl-11 pr-4 py-2.5 border-t border-dashed border-[#1F2D3D]/15 flex items-center justify-between text-[11px] font-semibold text-[#1F2D3D]/70">
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoAdvanceLedger}
-                onChange={(e) => {
-                  setAutoAdvanceLedger(e.target.checked);
-                  setLedgerCountdown(6);
-                }}
-                className="accent-[#2F6F73]"
-              />
-              Auto-next {autoAdvanceLedger ? `(${ledgerCountdown}s)` : ''}
-            </label>
-            <span>Next: {players[(turnIndex + 1) % players.length]?.name}</span>
-          </div>
+    return (
+      <div className="flex-1 w-full max-w-6xl mx-auto p-4 lg:p-6 flex flex-col animate-page">
+        {/* Mobile Tab Switcher */}
+        <div className="flex lg:hidden bg-[#FFFDF7] border border-[#1F2D3D]/15 rounded-xl p-1 mb-3">
+          <button
+            onClick={() => setMobileLedgerTab('round')}
+            className={`flex-1 py-1.5 rounded-lg text-xs font-extrabold transition ${
+              mobileLedgerTab === 'round' ? 'bg-[#1F2D3D] text-[#F7F1E1]' : 'text-[#1F2D3D]/60'
+            }`}
+          >
+            Scorebook
+          </button>
+          <button
+            onClick={() => setMobileLedgerTab('leaderboard')}
+            className={`flex-1 py-1.5 rounded-lg text-xs font-extrabold transition ${
+              mobileLedgerTab === 'leaderboard' ? 'bg-[#1F2D3D] text-[#F7F1E1]' : 'text-[#1F2D3D]/60'
+            }`}
+          >
+            Standings
+          </button>
         </div>
 
-        {/* RIGHT PAGE: Overall Leaderboard & Game History */}
-        <div
-          className={`bg-[#FFFDF7] rounded-3xl border-2 border-[#1F2D3D]/20 paper-card-shadow flex-col p-5 ${
-            mobileLedgerTab === 'round' ? 'hidden lg:flex' : 'flex'
-          }`}
-        >
-          <div className="flex items-center justify-between pb-3 border-b border-dashed border-[#1F2D3D]/15 mb-3">
-            <div className="flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-[#C9972C]" />
-              <span className="font-hand text-2xl font-bold text-[#1F2D3D]">Overall Standings</span>
-            </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/50">
-              Cycle {currentCycle}/{cycles}
-            </span>
-          </div>
-
-          <div className="space-y-2 flex-1 overflow-y-auto max-h-[240px] pr-1">
-            {leaderboard.map((p, idx) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#F7F1E1]/75 border border-[#1F2D3D]/10"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold ${
-                      idx === 0 ? 'bg-[#C9972C] text-white' : 'bg-[#1F2D3D]/10 text-[#1F2D3D]'
-                    }`}
-                  >
-                    {idx + 1}
-                  </span>
-                  <span className="text-lg">{p.avatar}</span>
-                  <span className="text-xs font-bold text-[#1F2D3D]">{p.name}</span>
+        {/* Open Notebook Spread */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1">
+          {/* LEFT / MAIN PAGE: Traditional Horizontal Scorebook */}
+          <div
+            className={`lg:col-span-8 ruled-ledger rounded-3xl border-2 border-[#1F2D3D]/25 paper-card-shadow flex flex-col overflow-hidden relative min-h-[380px] ${
+              mobileLedgerTab === 'leaderboard' ? 'hidden lg:flex' : 'flex'
+            }`}
+          >
+            <div className="pl-11 pr-4 pt-3.5 pb-2 border-b border-[#1F2D3D]/15 flex items-center justify-between gap-2">
+              <div>
+                <div className="font-hand text-2xl font-bold text-[#1F2D3D] leading-none">
+                  Scorebook &middot; Round {String(roundNumber).padStart(2, '0')}
                 </div>
-                <span className="font-hand text-xl font-bold text-[#2F6F73]">{p.score} pts</span>
+                <div className="text-[10px] font-bold text-[#B84A39] uppercase tracking-wider mt-0.5">
+                  {isGuessCorrect ? 'Police caught Thief (+100)' : 'Thief escaped (+100)'}
+                </div>
               </div>
-            ))}
+              <div className="flex items-center gap-2">
+                {players.length > 5 && (
+                  <span className="text-[10px] font-semibold text-[#1F2D3D]/55 hidden sm:inline">
+                    Scroll horizontally &rarr;
+                  </span>
+                )}
+                <BookOpen className="w-5 h-5 text-[#2F6F73] shrink-0" />
+              </div>
+            </div>
+
+            {/* Horizontal Scorebook Table */}
+            <div className="pl-9 pr-2 flex-1 overflow-x-auto overflow-y-auto relative">
+              <table className="w-full border-collapse text-left min-w-max">
+                <thead>
+                  <tr className="border-b-2 border-[#1F2D3D]/25 h-[40px]">
+                    <th className="sticky left-0 z-20 bg-[#FFFDF7] px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#1F2D3D]/65 border-r border-[#B84A39]/35 shadow-[2px_0_4px_-2px_rgba(31,45,61,0.12)] whitespace-nowrap">
+                      Round
+                    </th>
+                    {players.map((p) => (
+                      <th
+                        key={p.id}
+                        className="px-3 py-1.5 text-center font-hand text-lg font-bold text-[#1F2D3D] whitespace-nowrap min-w-[78px] border-r border-[#1F2D3D]/10 last:border-r-0"
+                      >
+                        {p.name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {roundHistory.map((h, rowIdx) => {
+                    const isLatestRow = rowIdx === roundHistory.length - 1;
+                    return (
+                      <tr
+                        key={`${h.round}-${rowIdx}`}
+                        className="h-[34px] border-b border-[#1F2D3D]/10 hover:bg-[#F7F1E1]/35 transition-colors"
+                      >
+                        <td className="sticky left-0 z-10 bg-[#FFFDF7] px-3 font-hand text-lg font-bold text-[#1F2D3D]/80 border-r border-[#B84A39]/35 shadow-[2px_0_4px_-2px_rgba(31,45,61,0.12)] whitespace-nowrap">
+                          {String(h.round).padStart(2, '0')}
+                        </td>
+                        {players.map((p, colIdx) => {
+                          const scoreVal = h.scores?.[p.id] ?? 0;
+                          const isWritten = !isLatestRow || colIdx < penColIdx;
+                          const isPenHere = isLatestRow && colIdx === penColIdx && penColIdx < players.length;
+
+                          return (
+                            <td
+                              key={p.id}
+                              className="px-3 text-center font-hand text-xl font-bold border-r border-[#1F2D3D]/10 last:border-r-0 whitespace-nowrap"
+                            >
+                              {isPenHere ? (
+                                <span className="inline-flex items-center justify-center animate-pen pointer-events-none">
+                                  <InkPenIcon />
+                                </span>
+                              ) : isWritten ? (
+                                <span
+                                  className={`inline-block transition-opacity duration-200 ${
+                                    scoreVal > 0 ? 'text-[#2F6F73]' : 'text-[#B84A39]/80'
+                                  }`}
+                                >
+                                  {formatCellScore(scoreVal)}
+                                </span>
+                              ) : (
+                                <span className="text-transparent select-none">000</span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="h-[38px] border-t-2 border-[#1F2D3D]/30 bg-[#F7F1E1]/60">
+                    <td className="sticky left-0 z-10 bg-[#F7F1E1] px-3 text-[11px] font-extrabold uppercase tracking-wider text-[#1F2D3D] border-r border-[#B84A39]/35 shadow-[2px_0_4px_-2px_rgba(31,45,61,0.12)] whitespace-nowrap">
+                      TOTAL
+                    </td>
+                    {players.map((p, colIdx) => (
+                      <td
+                        key={p.id}
+                        className="px-3 text-center font-hand text-xl font-bold text-[#C9972C] border-r border-[#1F2D3D]/10 last:border-r-0 whitespace-nowrap"
+                      >
+                        {formatCellScore(getVisibleCumulativeTotal(p.id, colIdx))}
+                      </td>
+                    ))}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div className="pl-11 pr-4 py-2.5 border-t border-dashed border-[#1F2D3D]/15 flex items-center justify-between text-[11px] font-semibold text-[#1F2D3D]/70">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoAdvanceLedger}
+                  onChange={(e) => {
+                    setAutoAdvanceLedger(e.target.checked);
+                    setLedgerCountdown(6);
+                  }}
+                  className="accent-[#2F6F73]"
+                />
+                Auto-next {autoAdvanceLedger ? `(${ledgerCountdown}s)` : ''}
+              </label>
+              <span>Next: {players[(turnIndex + 1) % players.length]?.name}</span>
+            </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-dashed border-[#1F2D3D]/15">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/55 mb-2">
-              Recent Rounds
+          {/* RIGHT PAGE: Overall Leaderboard & Game History */}
+          <div
+            className={`lg:col-span-4 bg-[#FFFDF7] rounded-3xl border-2 border-[#1F2D3D]/20 paper-card-shadow flex-col p-5 ${
+              mobileLedgerTab === 'round' ? 'hidden lg:flex' : 'flex'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-dashed border-[#1F2D3D]/15 mb-3">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-5 h-5 text-[#C9972C]" />
+                <span className="font-hand text-2xl font-bold text-[#1F2D3D]">Overall Standings</span>
+              </div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/50">
+                Cycle {currentCycle}/{cycles}
+              </span>
             </div>
-            <div className="space-y-1.5">
-              {roundHistory.length === 0 ? (
-                <div className="text-xs text-[#1F2D3D]/45 italic">Round results will appear here.</div>
-              ) : (
-                roundHistory.slice(0, 3).map((h, i) => (
-                  <div key={i} className="flex items-center justify-between text-[11px] text-[#1F2D3D]/75">
-                    <span className="font-bold">Round {h.round}</span>
-                    <span>{h.verdict}</span>
+
+            <div className="space-y-2 flex-1 overflow-y-auto max-h-[240px] pr-1">
+              {leaderboard.map((p, idx) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#F7F1E1]/75 border border-[#1F2D3D]/10"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold ${
+                        idx === 0 ? 'bg-[#C9972C] text-white' : 'bg-[#1F2D3D]/10 text-[#1F2D3D]'
+                      }`}
+                    >
+                      {idx + 1}
+                    </span>
+                    <span className="w-7 h-7 rounded-full bg-[#1F2D3D]/10 text-[#1F2D3D] flex items-center justify-center text-[10px] font-extrabold">
+                      {p.avatar}
+                    </span>
+                    <span className="text-xs font-bold text-[#1F2D3D]">{p.name}</span>
                   </div>
-                ))
-              )}
+                  <span className="font-hand text-xl font-bold text-[#2F6F73]">{p.score} pts</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-dashed border-[#1F2D3D]/15">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/55 mb-2">
+                Recent Rounds
+              </div>
+              <div className="space-y-1.5">
+                {roundHistory.length === 0 ? (
+                  <div className="text-xs text-[#1F2D3D]/45 italic">Round results will appear here.</div>
+                ) : (
+                  [...roundHistory]
+                    .reverse()
+                    .slice(0, 3)
+                    .map((h, i) => (
+                      <div key={i} className="flex items-center justify-between text-[11px] text-[#1F2D3D]/75">
+                        <span className="font-bold">Round {String(h.round).padStart(2, '0')}</span>
+                        <span>{h.verdict}</span>
+                      </div>
+                    ))
+                )}
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <button
-        onClick={handleStartNextRound}
-        className="mt-4 max-w-md mx-auto w-full py-4 rounded-2xl bg-[#1F2D3D] text-[#F7F1E1] font-extrabold text-base tracking-wider shadow-lg hover:bg-[#2a3b4f] active:scale-95 transition flex items-center justify-center gap-2"
-      >
-        <RotateCcw className="w-4 h-4" /> START NEXT ROUND
-      </button>
-    </div>
-  );
+        <button
+          onClick={handleStartNextRound}
+          className="mt-4 max-w-md mx-auto w-full py-4 rounded-2xl bg-[#1F2D3D] text-[#F7F1E1] font-extrabold text-base tracking-wider shadow-lg hover:bg-[#2a3b4f] active:scale-95 transition flex items-center justify-center gap-2"
+        >
+          <RotateCcw className="w-4 h-4" /> START NEXT ROUND
+        </button>
+      </div>
+    );
+  };
 
   // ============================================================================
   // 6. ROOT RESPONSIVE SHELL (Mobile 360–430px & Desktop >= 1024px)

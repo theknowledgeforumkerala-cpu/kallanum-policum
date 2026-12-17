@@ -24,18 +24,23 @@ export function ScoreLedger({
   onNextRound,
 }: ScoreLedgerProps) {
   const [view, setView] = useState<'round' | 'overall'>('round');
-  const roundScores = scores.filter((s) => s.roundId === roundId);
-  const [writtenRows, setWrittenRows] = useState(roundScores.length);
+  const [writtenCols, setWrittenCols] = useState(members.length);
+
+  // Group scores by roundId in insertion order so each round is one horizontal row
+  const roundIds = Array.from(new Set(scores.map((s) => s.roundId)));
+  if (roundId && !roundIds.includes(roundId)) {
+    roundIds.push(roundId);
+  }
 
   useEffect(() => {
-    if (roundScores.length <= 1) {
-      setWrittenRows(roundScores.length);
+    if (members.length <= 1) {
+      setWrittenCols(members.length);
       return;
     }
-    setWrittenRows(1);
+    setWrittenCols(1);
     const id = window.setInterval(() => {
-      setWrittenRows((prev) => {
-        if (prev >= roundScores.length) {
+      setWrittenCols((prev) => {
+        if (prev >= members.length) {
           window.clearInterval(id);
           return prev;
         }
@@ -43,7 +48,7 @@ export function ScoreLedger({
       });
     }, 320);
     return () => window.clearInterval(id);
-  }, [roundId, roundScores.length]);
+  }, [roundId, members.length]);
 
   const overallTotals = members
     .map((m) => {
@@ -86,32 +91,79 @@ export function ScoreLedger({
       </div>
 
       {view === 'round' ? (
-        <div className="divide-y divide-[#1E3A8A]/15">
-          {roundScores.slice(0, writtenRows).map((s, idx) => {
-            const member = members.find((m) => m.id === s.memberId);
-            const label = member ? formatScoreboardPlayerName(member) : s.memberId;
-            const isWritingThisRow = idx === writtenRows - 1 && writtenRows < roundScores.length;
-            return (
-              <div
-                key={`${s.roundId}-${s.memberId}`}
-                className="flex items-center justify-between py-2.5 text-lg animate-fade-slide"
-                style={{ fontFamily: 'var(--font-hand)' }}
-              >
-                <span className="font-bold text-[#1E3A8A] flex items-center gap-1.5">
-                  <PenTool
-                    className={`w-3.5 h-3.5 ${
-                      isWritingThisRow ? 'text-[#B91C1C] animate-bounce' : 'opacity-60'
-                    }`}
-                  />
-                  {label}
-                </span>
-                <span className="text-[#3B5998] text-base" style={{ fontFamily: 'var(--font-ml)' }}>
-                  {s.roleNameMl}
-                </span>
-                <span className="font-bold text-[#1E3A8A]">+{s.awardedPoints}</span>
-              </div>
-            );
-          })}
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left min-w-max" style={{ fontFamily: 'var(--font-hand)' }}>
+            <thead>
+              <tr className="border-b-2 border-[#1E3A8A]/25">
+                <th className="sticky left-0 z-20 bg-[#FFFDF7] px-3 py-2 text-xs font-bold uppercase tracking-wider text-[#1E3A8A]/75 border-r border-[#B91C1C]/35 whitespace-nowrap">
+                  Round
+                </th>
+                {members.map((m) => (
+                  <th
+                    key={m.id}
+                    className="px-3 py-2 text-center text-lg font-bold text-[#1E3A8A] whitespace-nowrap min-w-[84px] border-r border-[#1E3A8A]/10 last:border-r-0"
+                  >
+                    {formatScoreboardPlayerName(m)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {roundIds.map((rId, rIdx) => {
+                const isLatest = rId === roundId || rIdx === roundIds.length - 1;
+                const displayRoundNum = rId === roundId ? roundNumber : rIdx + 1;
+                return (
+                  <tr key={rId} className="border-b border-[#1E3A8A]/15">
+                    <td className="sticky left-0 z-10 bg-[#FFFDF7] px-3 py-2 text-lg font-bold text-[#1E3A8A] border-r border-[#B91C1C]/35 whitespace-nowrap">
+                      {String(displayRoundNum).padStart(2, '0')}
+                    </td>
+                    {members.map((m, colIdx) => {
+                      const rec = scores.find((s) => s.roundId === rId && s.memberId === m.id);
+                      const pts = rec ? rec.awardedPoints : 0;
+                      const isWritten = !isLatest || colIdx < writtenCols;
+                      const isWritingHere = isLatest && colIdx === writtenCols && writtenCols < members.length;
+                      return (
+                        <td
+                          key={m.id}
+                          className="px-3 py-2 text-center text-xl font-bold border-r border-[#1E3A8A]/10 last:border-r-0 whitespace-nowrap"
+                        >
+                          {isWritingHere ? (
+                            <PenTool className="w-4 h-4 text-[#B91C1C] animate-bounce inline-block" />
+                          ) : isWritten ? (
+                            <span className={pts > 0 ? 'text-[#1E3A8A]' : 'text-[#B91C1C]/75'}>
+                              {pts === 0 ? '000' : pts}
+                            </span>
+                          ) : (
+                            <span className="text-transparent select-none">000</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-[#1E3A8A]/30 bg-[#FAF5E8]/70">
+                <td className="sticky left-0 z-10 bg-[#FAF5E8] px-3 py-2 text-xs font-extrabold uppercase tracking-wider text-[#1E3A8A] border-r border-[#B91C1C]/35 whitespace-nowrap">
+                  TOTAL
+                </td>
+                {members.map((m, colIdx) => {
+                  const total = scores
+                    .filter((s) => s.memberId === m.id && (s.roundId !== roundId || colIdx < writtenCols))
+                    .reduce((acc, s) => acc + s.awardedPoints, 0);
+                  return (
+                    <td
+                      key={m.id}
+                      className="px-3 py-2 text-center text-xl font-bold text-[#B91C1C] border-r border-[#1E3A8A]/10 last:border-r-0 whitespace-nowrap"
+                    >
+                      {total === 0 ? '000' : total}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tfoot>
+          </table>
         </div>
       ) : (
         <div className="divide-y divide-[#1E3A8A]/15">
