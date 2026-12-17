@@ -4,7 +4,7 @@ import {
   Plus, Minus, Copy, Check, Mic, MicOff,
   Volume2, VolumeX, Shield, Crown, ChevronRight, BookOpen,
   CheckCircle2, XCircle, Clock, RotateCcw, Lock, Share2, QrCode, Trophy,
-  UserCheck, EyeOff, ScrollText, Search, Scale, Feather, Stethoscope, Award, Compass
+  Play, ArrowRight, Sparkles
 } from 'lucide-react';
 import { MobileCommsDock } from '@/features/comms/MobileCommsDock';
 import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
@@ -110,39 +110,6 @@ const audio = new StationeryAudio();
 // ============================================================================
 // 2. DATA, ROLES, MANGLISH SUGGESTIONS & INITIAL PLAYERS
 // ============================================================================
-const RoleBadgeIcon = ({ id, className = 'w-4 h-4' }) => {
-  switch (id) {
-    case 'police':
-      return <Shield className={className} />;
-    case 'thief':
-      return <EyeOff className={className} />;
-    case 'king':
-    case 'queen':
-    case 'prince':
-      return <Crown className={className} />;
-    case 'minister':
-      return <ScrollText className={className} />;
-    case 'soldier':
-    case 'guard':
-      return <Award className={className} />;
-    case 'detective':
-      return <Search className={className} />;
-    case 'teacher':
-      return <BookOpen className={className} />;
-    case 'merchant':
-      return <Scale className={className} />;
-    case 'poet':
-      return <Feather className={className} />;
-    case 'doctor':
-      return <Stethoscope className={className} />;
-    case 'farmer':
-    case 'baker':
-      return <Compass className={className} />;
-    default:
-      return <UserCheck className={className} />;
-  }
-};
-
 const ROLE_LIBRARY = [
   { id: 'police', name: 'Police', ml: 'പോലീസ്', points: 100, icon: 'PL', color: '#1F2D3D', mandatory: true },
   { id: 'thief', name: 'Thief', ml: 'കള്ളൻ', points: 0, icon: 'TH', color: '#B84A39', mandatory: true },
@@ -320,7 +287,7 @@ const InkPenIcon = () => (
 export default function App() {
   // Exact 6-Page Flow:
   // 1: 'lobby' | 2: 'gameplay' | 3: 'picking' | 4: 'popup' | 5: 'reveal' | 6: 'ledger'
-  const [page, setPage] = useState('lobby');
+  const [page, setPage] = useState('home');
   const [soundOn, setSoundOn] = useState(true);
   const [copied, setCopied] = useState(false);
 
@@ -688,6 +655,123 @@ export default function App() {
   // ============================================================================
   // 5. PAGE RENDERERS (RESPONSIVE: MOBILE PORTRAIT + PC WIDESCREEN)
   // ============================================================================
+
+  // --- PAGE 0: HOME LANDING SCREEN (Matching Vintage Paper Chits Layout) ---
+  const renderHome = () => (
+    <div className="flex-1 w-full max-w-5xl mx-auto px-4 py-6 lg:py-10 flex flex-col justify-between animate-page">
+      {/* Top Bar */}
+      <div className="flex items-center justify-between mb-6">
+        <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 shadow-sm">
+          <span className="w-7 h-7 rounded-full bg-[#2F6F73] text-white text-xs font-extrabold flex items-center justify-center">
+            M
+          </span>
+          <div className="leading-tight">
+            <div className="text-xs font-extrabold text-[#1F2D3D]">Muhammed</div>
+            <div className="text-[10px] text-[#1F2D3D]/55 font-semibold">Profile &bull; 12 Wins</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setSoundOn((s) => !s)}
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 text-xs font-bold text-[#1F2D3D] shadow-sm hover:bg-[#F7F1E1] transition"
+        >
+          {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5 text-[#B84A39]" />}
+          {soundOn ? 'Sound On' : 'Sound Off'}
+        </button>
+      </div>
+
+      {/* Hero Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-auto">
+        <div className="lg:col-span-6 text-center lg:text-left">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#C9972C]/15 border border-[#C9972C]/35 text-[10px] font-extrabold tracking-widest uppercase text-[#1F2D3D] mb-4">
+            <Sparkles className="w-3 h-3 text-[#C9972C]" /> THE NOSTALGIA PARTY GAME
+          </span>
+          <h2 className="font-hand text-5xl sm:text-6xl font-bold leading-[0.95] text-[#1F2D3D]">
+            Kallanum
+            <span className="block text-[#B84A39]">Policum</span>
+          </h2>
+          <p className="mt-4 text-sm text-[#1F2D3D]/70 max-w-md mx-auto lg:mx-0 leading-relaxed">
+            Fold the paper chits, shake them up, drop them on the table, catch the thief, and keep score in the old ruled notebook.
+          </p>
+
+          {/* 3 Fanned Illustrated Character Chits */}
+          <div className="mt-8 flex items-center justify-center lg:justify-start">
+            <div className="relative flex items-center justify-center">
+              <div className="w-24 sm:w-28 bg-[#FFFDF7] rounded-2xl border border-[#1F2D3D]/15 p-2.5 paper-card-shadow -rotate-6 -mr-3 flex flex-col items-center">
+                <CharacterIllustration roleId="police" roleName="Police" size="md" />
+                <span className="font-hand text-base font-bold text-[#2F6F73] mt-1">Police</span>
+              </div>
+
+              <div className="relative z-10 w-28 sm:w-32 bg-[#FBF4E4] rounded-2xl border-2 border-[#C9972C]/45 p-3 paper-card-shadow flex flex-col items-center">
+                <span className="absolute -top-2.5 -right-2.5 w-6 h-6 rounded-full bg-[#B84A39] text-white text-xs font-extrabold flex items-center justify-center shadow">
+                  ?
+                </span>
+                <CharacterIllustration roleId="king" roleName="Royal Chit" size="md" />
+                <span className="font-hand text-lg font-bold text-[#1F2D3D] mt-1">Royal Chit</span>
+              </div>
+
+              <div className="w-24 sm:w-28 bg-[#FFFDF7] rounded-2xl border border-[#1F2D3D]/15 p-2.5 paper-card-shadow rotate-6 -ml-3 flex flex-col items-center">
+                <CharacterIllustration roleId="thief" roleName="Kallan" size="md" />
+                <span className="font-hand text-base font-bold text-[#B84A39] mt-1">Kallan</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-6 space-y-3 max-w-md w-full mx-auto">
+          <button
+            type="button"
+            onClick={() => setPage('lobby')}
+            className="w-full py-4 rounded-2xl bg-[#1F2D3D] text-[#F7F1E1] font-extrabold text-base tracking-wide shadow-lg hover:bg-[#2a3b4f] active:scale-[0.98] transition flex items-center justify-center gap-2"
+          >
+            <Play className="w-4 h-4 fill-current" /> Create Room
+          </button>
+
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setPage('lobby')}
+              className="py-3.5 rounded-2xl bg-[#2F6F73] text-white font-extrabold text-sm shadow-md hover:opacity-95 active:scale-[0.98] transition"
+            >
+              Join Room
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage('lobby')}
+              className="py-3.5 rounded-2xl bg-[#B84A39] text-white font-extrabold text-sm shadow-md hover:opacity-95 active:scale-[0.98] transition"
+            >
+              Family Room
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPage('lobby')}
+            className="w-full text-left rounded-2xl bg-[#FFFDF7] border border-dashed border-[#1F2D3D]/25 p-4 flex items-center justify-between hover:border-[#2F6F73] transition"
+          >
+            <div>
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#2F6F73]">
+                RECENT ROOM
+              </div>
+              <div className="font-hand text-xl font-bold text-[#1F2D3D]">
+                Family Night &bull; {roomCode}
+              </div>
+              <div className="text-[11px] text-[#1F2D3D]/60">
+                {players.length} players ready &bull; Tap to rejoin
+              </div>
+            </div>
+            <span className="w-9 h-9 rounded-full bg-[#F7F1E1] border border-[#1F2D3D]/15 flex items-center justify-center text-[#1F2D3D]">
+              <ArrowRight className="w-4 h-4" />
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <p className="text-center text-[11px] text-[#1F2D3D]/45 mt-6">
+        Designed for one-handed mobile play &amp; widescreen desktop
+      </p>
+    </div>
+  );
 
   // --- PAGE 1: ROOM SETUP & LOBBY ---
   const renderLobby = () => (
@@ -1643,7 +1727,7 @@ export default function App() {
       {/* Desktop Header Bar (always shown on lg+) / Compact Game Bar (shown on Pages 2–6 on mobile) */}
       <header
         className={`sticky top-0 z-40 w-full bg-[#FFFDF7]/92 backdrop-blur border-b border-[#1F2D3D]/12 px-4 lg:px-8 py-2.5 ${
-          page === 'lobby' ? 'hidden lg:block' : 'block'
+          page === 'home' ? 'hidden' : page === 'lobby' ? 'hidden lg:block' : 'block'
         }`}
       >
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
@@ -1696,6 +1780,7 @@ export default function App() {
 
       {/* Main Responsive Content Area (pb-20 keeps main actions clear of persistent bottom comms bar) */}
       <main className="flex-1 flex flex-col w-full pb-20">
+        {page === 'home' && renderHome()}
         {page === 'lobby' && renderLobby()}
         {page === 'gameplay' && renderGameplay()}
         {page === 'picking' && renderPicking()}
@@ -1704,12 +1789,14 @@ export default function App() {
         {page === 'ledger' && renderLedger()}
       </main>
 
-      <MobileCommsDock
-        players={players}
-        currentMemberId={(players.find((p) => p.isMe) || players[0]).id}
-        currentMemberName={(players.find((p) => p.isMe) || players[0]).name}
-        currentMemberAvatar={(players.find((p) => p.isMe) || players[0]).avatar}
-      />
+      {page !== 'home' && (
+        <MobileCommsDock
+          players={players}
+          currentMemberId={(players.find((p) => p.isMe) || players[0]).id}
+          currentMemberName={(players.find((p) => p.isMe) || players[0]).name}
+          currentMemberAvatar={(players.find((p) => p.isMe) || players[0]).avatar}
+        />
+      )}
     </div>
   );
 }
