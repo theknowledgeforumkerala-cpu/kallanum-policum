@@ -1,4 +1,4 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 import React, { useState, useEffect } from 'react';
 import {
   Plus, Minus, Copy, Check, Mic, MicOff, Video, VideoOff,
@@ -108,54 +108,54 @@ const audio = new StationeryAudio();
 // 2. DATA, ROLES, MANGLISH SUGGESTIONS & INITIAL PLAYERS
 // ============================================================================
 const ROLE_LIBRARY = [
-  { id: 'police', name: 'Police', ml: 'à´ªàµ‹à´²àµ€à´¸àµ', points: 100, icon: 'ðŸ‘®', color: '#1F2D3D', mandatory: true },
-  { id: 'thief', name: 'Thief', ml: 'à´•à´³àµà´³àµ»', points: 0, icon: 'ðŸ•µï¸', color: '#B84A39', mandatory: true },
-  { id: 'king', name: 'King', ml: 'à´°à´¾à´œà´¾à´µàµ', points: 1000, icon: 'ðŸ‘‘', color: '#C9972C', mandatory: false },
-  { id: 'queen', name: 'Queen', ml: 'à´±à´¾à´£à´¿', points: 800, icon: 'ðŸ‘¸', color: '#B84A39', mandatory: false },
-  { id: 'minister', name: 'Minister', ml: 'à´®à´¨àµà´¤àµà´°à´¿', points: 500, icon: 'ðŸ“œ', color: '#2F6F73', mandatory: false },
-  { id: 'soldier', name: 'Soldier', ml: 'à´ªà´Ÿàµà´Ÿà´¾à´³à´‚', points: 300, icon: 'ðŸ›¡ï¸', color: '#1F2D3D', mandatory: false },
-  { id: 'guard', name: 'Guard', ml: 'à´•à´¾à´µàµ½à´•àµà´•à´¾à´°àµ»', points: 250, icon: 'âš”ï¸', color: '#5A6570', mandatory: false },
-  { id: 'detective', name: 'Detective', ml: 'à´¡à´¿à´±àµà´±à´•àµà´Ÿàµ€à´µàµ', points: 400, icon: 'ðŸ”', color: '#2F6F73', mandatory: false },
-  { id: 'teacher', name: 'Teacher', ml: 'à´®à´¾à´·àµ', points: 350, icon: 'ðŸ“š', color: '#2F6F73', mandatory: false },
-  { id: 'merchant', name: 'Merchant', ml: 'à´µàµà´¯à´¾à´ªà´¾à´°à´¿', points: 200, icon: 'âš–ï¸', color: '#C9972C', mandatory: false },
-  { id: 'farmer', name: 'Farmer', ml: 'à´•àµ¼à´·à´•àµ»', points: 150, icon: 'ðŸŒ¾', color: '#4A6741', mandatory: false },
-  { id: 'prince', name: 'Prince', ml: 'à´°à´¾à´œà´•àµà´®à´¾à´°àµ»', points: 600, icon: 'ðŸ¤´', color: '#C9972C', mandatory: false },
-  { id: 'poet', name: 'Poet', ml: 'à´•à´µà´¿', points: 180, icon: 'âœ’ï¸', color: '#1F2D3D', mandatory: false },
-  { id: 'doctor', name: 'Doctor', ml: 'à´µàµˆà´¦àµà´¯àµ»', points: 450, icon: 'ðŸ©º', color: '#2F6F73', mandatory: false },
-  { id: 'baker', name: 'Baker', ml: 'à´…à´ªàµà´ªà´•àµà´•à´¾à´°àµ»', points: 120, icon: 'ðŸ¥–', color: '#B84A39', mandatory: false },
+  { id: 'police', name: 'Police', ml: 'പോലീസ്', points: 100, icon: '👮', color: '#1F2D3D', mandatory: true },
+  { id: 'thief', name: 'Thief', ml: 'കള്ളൻ', points: 0, icon: '🕵️', color: '#B84A39', mandatory: true },
+  { id: 'king', name: 'King', ml: 'രാജാവ്', points: 1000, icon: '👑', color: '#C9972C', mandatory: false },
+  { id: 'queen', name: 'Queen', ml: 'റാണി', points: 800, icon: '👸', color: '#B84A39', mandatory: false },
+  { id: 'minister', name: 'Minister', ml: 'മന്ത്രി', points: 500, icon: '📜', color: '#2F6F73', mandatory: false },
+  { id: 'soldier', name: 'Soldier', ml: 'പട്ടാളം', points: 300, icon: '🛡️', color: '#1F2D3D', mandatory: false },
+  { id: 'guard', name: 'Guard', ml: 'കാവൽക്കാരൻ', points: 250, icon: '⚔️', color: '#5A6570', mandatory: false },
+  { id: 'detective', name: 'Detective', ml: 'ഡിറ്റക്ടീവ്', points: 400, icon: '🔍', color: '#2F6F73', mandatory: false },
+  { id: 'teacher', name: 'Teacher', ml: 'മാഷ്', points: 350, icon: '📚', color: '#2F6F73', mandatory: false },
+  { id: 'merchant', name: 'Merchant', ml: 'വ്യാപാരി', points: 200, icon: '⚖️', color: '#C9972C', mandatory: false },
+  { id: 'farmer', name: 'Farmer', ml: 'കർഷകൻ', points: 150, icon: '🌾', color: '#4A6741', mandatory: false },
+  { id: 'prince', name: 'Prince', ml: 'രാജകുമാരൻ', points: 600, icon: '🤴', color: '#C9972C', mandatory: false },
+  { id: 'poet', name: 'Poet', ml: 'കവി', points: 180, icon: '✒️', color: '#1F2D3D', mandatory: false },
+  { id: 'doctor', name: 'Doctor', ml: 'വൈദ്യൻ', points: 450, icon: '🩺', color: '#2F6F73', mandatory: false },
+  { id: 'baker', name: 'Baker', ml: 'അപ്പക്കാരൻ', points: 120, icon: '🥖', color: '#B84A39', mandatory: false },
 ];
 
 const MANGLISH_MAP = {
-  rajavu: 'à´°à´¾à´œà´¾à´µàµ',
-  rani: 'à´±à´¾à´£à´¿',
-  manthri: 'à´®à´¨àµà´¤àµà´°à´¿',
-  kallan: 'à´•à´³àµà´³àµ»',
-  police: 'à´ªàµ‹à´²àµ€à´¸àµ',
-  mash: 'à´®à´¾à´·àµ',
-  pattalam: 'à´ªà´Ÿàµà´Ÿà´¾à´³à´‚',
-  vaidyan: 'à´µàµˆà´¦àµà´¯àµ»',
-  kavi: 'à´•à´µà´¿',
+  rajavu: 'രാജാവ്',
+  rani: 'റാണി',
+  manthri: 'മന്ത്രി',
+  kallan: 'കള്ളൻ',
+  police: 'പോലീസ്',
+  mash: 'മാഷ്',
+  pattalam: 'പട്ടാളം',
+  vaidyan: 'വൈദ്യൻ',
+  kavi: 'കവി',
 };
 
 const INITIAL_PLAYERS = [
-  { id: 'p1', name: 'Muhammed', avatar: 'ðŸ§‘â€ðŸ¦±', isHost: true, isMe: true, mic: true, cam: true, score: 0 },
-  { id: 'p2', name: 'Nihal', avatar: 'ðŸ§”', isHost: false, isMe: false, mic: true, cam: true, score: 0 },
-  { id: 'p3', name: 'Ameen', avatar: 'ðŸ˜Ž', isHost: false, isMe: false, mic: false, cam: true, score: 0 },
-  { id: 'p4', name: 'Salman', avatar: 'ðŸ§‘â€ðŸŽ“', isHost: false, isMe: false, mic: true, cam: false, score: 0 },
+  { id: 'p1', name: 'Muhammed', avatar: '🧑‍🦱', isHost: true, isMe: true, mic: true, cam: true, score: 0 },
+  { id: 'p2', name: 'Nihal', avatar: '🧔', isHost: false, isMe: false, mic: true, cam: true, score: 0 },
+  { id: 'p3', name: 'Ameen', avatar: '😎', isHost: false, isMe: false, mic: false, cam: true, score: 0 },
+  { id: 'p4', name: 'Salman', avatar: '🧑‍🎓', isHost: false, isMe: false, mic: true, cam: false, score: 0 },
 ];
 
 const EXTRA_NAMES = [
-  { name: 'Fathima', avatar: 'ðŸ§•' },
-  { name: 'Rashid', avatar: 'ðŸ‘¨â€ðŸ’¼' },
-  { name: 'Zainab', avatar: 'ðŸ‘©â€ðŸŽ¨' },
-  { name: 'Anas', avatar: 'ðŸ§‘' },
-  { name: 'Ayesha', avatar: 'ðŸ‘©' },
-  { name: 'Farhan', avatar: 'ðŸ‘¨â€ðŸ”§' },
-  { name: 'Sana', avatar: 'ðŸ‘§' },
-  { name: 'Bilal', avatar: 'ðŸ‘¦' },
-  { name: 'Hiba', avatar: 'ðŸ‘©â€ðŸ«' },
-  { name: 'Riyan', avatar: 'ðŸ§’' },
-  { name: 'Noora', avatar: 'ðŸ‘±â€â™€ï¸' },
+  { name: 'Fathima', avatar: '🧕' },
+  { name: 'Rashid', avatar: '👨‍💼' },
+  { name: 'Zainab', avatar: '👩‍🎨' },
+  { name: 'Anas', avatar: '🧑' },
+  { name: 'Ayesha', avatar: '👩' },
+  { name: 'Farhan', avatar: '👨‍🔧' },
+  { name: 'Sana', avatar: '👧' },
+  { name: 'Bilal', avatar: '👦' },
+  { name: 'Hiba', avatar: '👩‍🏫' },
+  { name: 'Riyan', avatar: '🧒' },
+  { name: 'Noora', avatar: '👱‍♀️' },
 ];
 
 // ============================================================================
@@ -599,7 +599,7 @@ export default function App() {
     const correct = confirmedSuspectId === thiefSlip?.pickedBy;
     const entries = players.map((p) => {
       const sl = slips.find((s) => s.pickedBy === p.id);
-      const role = ROLE_LIBRARY.find((r) => r.id === sl?.roleId) || { id: 'x', name: 'Citizen', icon: 'ðŸ“„', points: 0 };
+      const role = ROLE_LIBRARY.find((r) => r.id === sl?.roleId) || { id: 'x', name: 'Citizen', icon: '📄', points: 0 };
       let earned = role.points;
       if (role.id === 'police') earned = correct ? 100 : 0;
       if (role.id === 'thief') earned = correct ? 0 : 100;
@@ -668,7 +668,7 @@ export default function App() {
               </div>
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/55">
-                  Room Setup â€¢ {roomName}
+                  Room Setup • {roomName}
                 </div>
                 <div className="font-hand text-3xl font-bold tracking-widest text-[#1F2D3D] leading-tight">
                   {roomCode}
@@ -692,7 +692,7 @@ export default function App() {
           {/* Host Controls & Role Validation */}
           <div className="bg-[#FFFDF7] border border-[#1F2D3D]/15 rounded-2xl p-4 paper-card-shadow space-y-3.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#1F2D3D]">Players (4â€“15)</span>
+              <span className="text-xs font-bold text-[#1F2D3D]">Players (4–15)</span>
               <div className="flex items-center gap-2">
                 <button
                   disabled={locked || players.length <= 4}
@@ -754,7 +754,7 @@ export default function App() {
             {/* Manglish to Malayalam Suggestion Input */}
             <div className="pt-2 border-t border-dashed border-[#1F2D3D]/15">
               <label className="block text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/55 mb-1">
-                Custom Role Helper (Manglish â†’ Malayalam)
+                Custom Role Helper (Manglish → Malayalam)
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -796,7 +796,7 @@ export default function App() {
               </div>
               {players.length > 10 && (
                 <span className="px-2.5 py-0.5 rounded-full bg-[#B84A39]/12 text-[#B84A39] text-[10px] font-bold">
-                  Voice Only Mode (11â€“15)
+                  Voice Only Mode (11–15)
                 </span>
               )}
             </div>
@@ -862,7 +862,7 @@ export default function App() {
                       : 'bg-[#FFFDF7] text-[#B84A39] border-[#B84A39] hover:bg-[#B84A39]/5'
                   }`}
                 >
-                  {locked ? 'LOCKED â€” NO NEW JOINS ALLOWED' : 'NOT READY (CANCEL COUNTDOWN)'}
+                  {locked ? 'LOCKED — NO NEW JOINS ALLOWED' : 'NOT READY (CANCEL COUNTDOWN)'}
                 </button>
               </div>
             )}
@@ -872,7 +872,7 @@ export default function App() {
     </div>
   );
 
-  // --- PAGE 2: MAIN GAMEPLAY â€” CLOSE -> SHAKE -> DROP ---
+  // --- PAGE 2: MAIN GAMEPLAY — CLOSE -> SHAKE -> DROP ---
   const renderGameplay = () => {
     const stepIdx = actionStep === 'close' ? 0 : actionStep === 'shake' ? 1 : 2;
     return (
@@ -958,7 +958,7 @@ export default function App() {
                   }`}
                 >
                   {players.slice(0, 6).map((_, i) => (
-                    <FoldedSlip key={i} size="w-11 h-11" closed={true} label="âœ¦" />
+                    <FoldedSlip key={i} size="w-11 h-11" closed={true} label="✦" />
                   ))}
                 </div>
                 <p className="font-hand text-2xl text-[#1F2D3D]/85 mt-5">
@@ -1096,7 +1096,7 @@ export default function App() {
     </div>
   );
 
-  // --- PAGE 4: MAIN POPUP â€” PRIVATE SLIP REVEAL & POLICE GUESS ---
+  // --- PAGE 4: MAIN POPUP — PRIVATE SLIP REVEAL & POLICE GUESS ---
   const renderPopup = () => (
     <div className="flex-1 w-full max-w-4xl mx-auto p-4 lg:p-6 flex flex-col relative animate-page">
       <div className="absolute inset-6 rounded-[40px] table-surface border border-[#1F2D3D]/10 opacity-45 blur-[1px] pointer-events-none" />
@@ -1214,7 +1214,7 @@ export default function App() {
     <div className="flex-1 w-full max-w-5xl mx-auto p-4 lg:p-6 flex flex-col animate-page">
       <div className="bg-[#FFFDF7] border border-[#B84A39]/35 rounded-2xl p-3 text-center mb-4 max-w-md mx-auto w-full">
         <div className="text-[10px] font-bold uppercase tracking-wider text-[#B84A39]">Confirmed Police Suspect</div>
-        <div className="text-base font-extrabold text-[#1F2D3D]">{confirmedSuspectPlayer?.name || 'â€”'}</div>
+        <div className="text-base font-extrabold text-[#1F2D3D]">{confirmedSuspectPlayer?.name || '—'}</div>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 flex-1 content-start overflow-y-auto pr-0.5">
@@ -1280,7 +1280,7 @@ export default function App() {
               {isGuessCorrect ? 'POLICE WAS CORRECT!' : 'POLICE WAS WRONG!'}
             </div>
             <div className="text-xs opacity-90 mt-0.5">
-              {isGuessCorrect ? 'Police +100 â€¢ Thief 0' : 'Police 0 â€¢ Thief +100'}
+              {isGuessCorrect ? 'Police +100 • Thief 0' : 'Police 0 • Thief +100'}
             </div>
             <div className="text-[11px] font-semibold mt-2 opacity-90">
               Opening Score Ledger in {revealAutoTimer ?? 3}s...
@@ -1449,13 +1449,13 @@ export default function App() {
   );
 
   // ============================================================================
-  // 6. ROOT RESPONSIVE SHELL (Mobile 360â€“430px & Desktop >= 1024px)
+  // 6. ROOT RESPONSIVE SHELL (Mobile 360–430px & Desktop >= 1024px)
   // ============================================================================
   return (
     <div className="min-h-screen w-full cream-paper flex flex-col font-ui text-[#1F2D3D]">
       <StationeryStyles />
 
-      {/* Desktop Header Bar (always shown on lg+) / Compact Game Bar (shown on Pages 2â€“6 on mobile) */}
+      {/* Desktop Header Bar (always shown on lg+) / Compact Game Bar (shown on Pages 2–6 on mobile) */}
       <header
         className={`sticky top-0 z-40 w-full bg-[#FFFDF7]/92 backdrop-blur border-b border-[#1F2D3D]/12 px-4 lg:px-8 py-2.5 ${
           page === 'lobby' ? 'hidden lg:block' : 'block'
@@ -1472,7 +1472,7 @@ export default function App() {
             {page !== 'lobby' && (
               <div className="flex items-center gap-2 text-xs">
                 <span className="px-2.5 py-0.5 rounded-full bg-[#B84A39]/12 text-[#B84A39] font-extrabold">
-                  C{currentCycle}/{cycles} â€¢ R{roundNumber}/{totalRounds}
+                  C{currentCycle}/{cycles} • R{roundNumber}/{totalRounds}
                 </span>
                 <span className="font-bold text-[#1F2D3D] truncate max-w-[140px]">
                   {activeTurnPlayer.name}'s Turn
