@@ -100,10 +100,10 @@ export function GameTableView({
         </div>
       )}
 
-      {/* Phase Picking Hint */}
+      {/* Phase Picking Hint on Old Ruled Paper */}
       {canPick && (
-        <div className="rounded-xl bg-[#C6922C]/20 border border-[#C6922C] p-3 text-center text-sm font-semibold flex items-center justify-center gap-2">
-          <Hand className="w-4 h-4" />
+        <div className="ruled-paper rounded-xl border-2 border-[#C6922C] p-3 pl-11 text-center text-sm font-bold text-[#1D3557] shadow flex items-center justify-center gap-2">
+          <Hand className="w-4 h-4 text-[#9B2226]" />
           {ML.turn.pickPaper} (ടേബിളിലെ ഏതെങ്കിലും ഒരു പേപ്പർ ക്ലിക്ക് ചെയ്യുക)
         </div>
       )}
@@ -111,10 +111,10 @@ export function GameTableView({
       {/* Private Role Card on Unfolded Ruled Notebook Paper */}
       {mySecretRole && (
         <div
-          className="relative mx-auto max-w-xs rounded-xl overflow-hidden border-2 border-[#6E472B]/40 shadow-xl p-6 text-center space-y-2 bg-cover bg-center"
+          className="relative mx-auto max-w-xs rounded-xl overflow-hidden border-2 border-[#6E472B]/60 shadow-2xl p-6 text-center space-y-2 bg-cover bg-center"
           style={{ backgroundImage: "url('/assets/paper-unfolded.jpg')" }}
         >
-          <div className="rounded-lg bg-[#FBF4E4]/90 px-4 py-4 space-y-1">
+          <div className="ruled-paper rounded-lg border border-[#6E472B]/25 px-4 py-4 space-y-1">
             <p className="text-[10px] uppercase tracking-widest text-[#6E472B] font-semibold">
               PRIVATE ROLE CARD · രഹസ്യ കഥാപാത്രം
             </p>
@@ -134,11 +134,11 @@ export function GameTableView({
         </div>
       )}
 
-      {/* Police Investigation UI */}
+      {/* Police Investigation UI on Old Ruled Paper */}
       {round.phase === 'police_guess' && isPolice && (
-        <div className="rounded-2xl border-2 border-[#1D3557] bg-[#1D3557]/10 p-4 space-y-3">
+        <div className="ruled-paper rounded-2xl border-2 border-[#1D3557] p-4 pl-11 space-y-3 shadow-xl">
           <div className="flex items-center gap-2 font-bold text-[#1D3557]">
-            <Search className="w-5 h-5" />
+            <Search className="w-5 h-5 text-[#9B2226]" />
             <span>{ML.turn.policeGuessPrompt}</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -147,7 +147,7 @@ export function GameTableView({
                 key={s.id}
                 type="button"
                 onClick={() => onPoliceGuess(s.id)}
-                className="rounded-xl border border-[#1D3557]/30 bg-white px-3 py-2 text-sm font-semibold text-[#2B1B12] hover:bg-[#1D3557] hover:text-white transition"
+                className="rounded-xl border border-[#1D3557]/35 bg-white/85 px-3 py-2 text-sm font-bold text-[#1D3557] hover:bg-[#1D3557] hover:text-white transition"
               >
                 {s.displayName}
               </button>
@@ -162,7 +162,7 @@ export function GameTableView({
           <button
             type="button"
             onClick={onRevealRole}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#2B1B12] px-6 py-3 text-sm font-bold text-[#F6EFE2] shadow hover:bg-[#2B1B12]/90"
+            className="inline-flex items-center gap-2 rounded-full border-2 border-[#F6EFE2] bg-gradient-to-b from-[#F3C86A] to-[#C6922C] px-7 py-3 text-sm font-bold text-[#2B1B12] shadow-[0_0_18px_rgba(198,146,44,0.5)] hover:brightness-105"
           >
             <Eye className="w-4 h-4" />
             {ML.turn.revealRole}
@@ -170,9 +170,9 @@ export function GameTableView({
         </div>
       )}
 
-      {/* Police Guess Outcome */}
+      {/* Police Guess Outcome on Old Ruled Paper */}
       {round.guessOutcome && (
-        <div className="rounded-xl bg-[#F6EFE2] border border-[#C6922C]/40 p-3 text-center text-sm font-semibold flex items-center justify-center gap-2">
+        <div className="ruled-paper rounded-xl border-2 border-[#C6922C] p-3 pl-11 text-center text-sm font-bold text-[#1D3557] shadow flex items-center justify-center gap-2">
           <Sparkles className="w-4 h-4 text-[#C6922C]" />
           {round.guessOutcome === 'correct'
             ? 'പോലീസ് കള്ളനെ ശരിയായി കണ്ടെത്തി! (+100)'

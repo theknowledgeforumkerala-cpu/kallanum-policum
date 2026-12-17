@@ -41,3 +41,16 @@ button:not(:disabled) {
 button:not(:disabled):active {
   transform: scale(0.97);
 }
+
+.ruled-paper {
+  background-color: #fbf4e4;
+  background-image:
+    linear-gradient(90deg, transparent 34px, rgba(155, 34, 38, 0.25) 34px, rgba(155, 34, 38, 0.25) 35px, transparent 35px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 27px,
+      rgba(29, 53, 87, 0.14) 27px,
+      rgba(29, 53, 87, 0.14) 28px
+    );
+}

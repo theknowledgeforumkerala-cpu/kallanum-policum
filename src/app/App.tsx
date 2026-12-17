@@ -316,8 +316,8 @@ export function App() {
             />
           </div>
 
-          {/* Main Dark-Wood Card */}
-          <main className="w-full rounded-2xl border-2 border-[#C6922C]/60 bg-[#2B1B12]/90 backdrop-blur-md px-5 pb-6 pt-12 sm:px-8 sm:pb-8 sm:pt-14 shadow-[0_20px_60px_rgba(0,0,0,0.75)] text-[#F6EFE2]">
+          {/* Main Wooden-Framed Old Paper Card */}
+          <main className="w-full rounded-2xl border-4 border-[#6E472B] bg-[#2B1B12]/90 backdrop-blur-md px-5 pb-6 pt-12 sm:px-8 sm:pb-8 sm:pt-14 shadow-[0_24px_60px_rgba(0,0,0,0.8)] text-[#F6EFE2]">
             {errorMsg && (
               <div className="mb-4 rounded-xl border border-[#9B2226] bg-[#9B2226]/20 px-4 py-2 text-sm font-semibold text-[#F6EFE2] animate-fade-slide">
                 {errorMsg}
@@ -328,21 +328,21 @@ export function App() {
               <RoomSkeleton />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
-                {/* Left Column: Name + 3D Face Avatar */}
+                {/* Left Column: Old Paper Name Sheet + 3D Face Avatar */}
                 <div className="space-y-4 flex flex-col justify-between">
-                  <label className="block space-y-1.5">
-                    <span className="text-xs font-bold text-[#F3C86A] flex items-center gap-1.5">
-                      <User className="w-4 h-4" />
+                  <label className="block space-y-1.5 ruled-paper rounded-xl border-2 border-[#C6922C]/50 p-4 pl-11 shadow-md text-[#2B1B12]">
+                    <span className="text-xs font-bold text-[#6E472B] flex items-center gap-1.5">
+                      <User className="w-4 h-4 text-[#9B2226]" />
                       {ML.lobby.playerName}
                     </span>
                     <div className="relative">
-                      <User className="w-4 h-4 text-[#EDE0C8]/50 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <User className="w-4 h-4 text-[#6E472B]/60 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder="e.g. Muhammed"
-                        className="w-full rounded-xl border border-[#C6922C]/35 bg-[#1B100A]/80 pl-9 pr-3 py-2.5 text-sm text-[#F6EFE2] placeholder:text-[#EDE0C8]/40 focus:outline-none focus:border-[#F3C86A] transition-colors"
+                        className="w-full rounded-lg border border-[#6E472B]/35 bg-white/80 pl-9 pr-3 py-2 text-sm font-semibold text-[#1D3557] placeholder:text-[#6E472B]/45 focus:outline-none focus:border-[#C6922C] transition-colors"
                       />
                     </div>
                   </label>
@@ -354,27 +354,27 @@ export function App() {
                   />
                 </div>
 
-                {/* Right Column: Create New Room + Join Room */}
+                {/* Right Column: Old Paper Room Cards on Wooden Table */}
                 <div className="space-y-4 flex flex-col justify-between">
-                  <div className="space-y-2.5 rounded-xl bg-[#1B100A]/55 p-4 border border-[#C6922C]/30 hover:border-[#C6922C]/55 transition-colors">
-                    <span className="block text-xs font-bold text-[#F6EFE2]">
+                  <div className="space-y-2.5 ruled-paper rounded-xl p-4 pl-11 border-2 border-[#C6922C]/50 shadow-md text-[#2B1B12]">
+                    <span className="block text-xs font-bold text-[#6E472B]">
                       {ML.lobby.createRoom}
                     </span>
                     <div className="relative">
-                      <Home className="w-4 h-4 text-[#EDE0C8]/50 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Home className="w-4 h-4 text-[#6E472B]/60 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={roomName}
                         onChange={(e) => setRoomName(e.target.value)}
                         placeholder="Family Room"
-                        className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12]/90 pl-9 pr-3 py-2 text-sm text-[#F6EFE2] focus:outline-none focus:border-[#F3C86A] transition-colors"
+                        className="w-full rounded-lg border border-[#6E472B]/35 bg-white/80 pl-9 pr-3 py-2 text-sm font-semibold text-[#1D3557] focus:outline-none focus:border-[#C6922C] transition-colors"
                       />
                     </div>
                     <button
                       type="button"
                       disabled={loadingAction !== null}
                       onClick={handleCreateRoom}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#4A2E1B] to-[#341E10] border border-[#C6922C]/60 py-2.5 text-sm font-bold text-[#F6EFE2] shadow hover:brightness-115 hover:-translate-y-0.5 disabled:opacity-60"
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#4A2E1B] to-[#2B1B12] border border-[#C6922C] py-2.5 text-sm font-bold text-[#F6EFE2] shadow hover:brightness-115 hover:-translate-y-0.5 disabled:opacity-60"
                     >
                       {loadingAction === 'create' ? (
                         <ButtonSpinner label="Creating Room..." />
@@ -387,25 +387,25 @@ export function App() {
                     </button>
                   </div>
 
-                  <div className="space-y-2.5 rounded-xl bg-[#1B100A]/55 p-4 border border-[#C6922C]/30 hover:border-[#C6922C]/55 transition-colors">
-                    <span className="block text-xs font-bold text-[#F6EFE2]">
+                  <div className="space-y-2.5 ruled-paper rounded-xl p-4 pl-11 border-2 border-[#C6922C]/50 shadow-md text-[#2B1B12]">
+                    <span className="block text-xs font-bold text-[#6E472B]">
                       {ML.lobby.roomCode}
                     </span>
                     <div className="relative">
-                      <KeyRound className="w-4 h-4 text-[#EDE0C8]/50 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <KeyRound className="w-4 h-4 text-[#6E472B]/60 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={joinCode}
                         onChange={(e) => setJoinCode(e.target.value)}
                         placeholder="Enter Room Code"
-                        className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12]/90 pl-9 pr-3 py-2 text-sm uppercase text-[#F6EFE2] placeholder:text-[#EDE0C8]/40 focus:outline-none focus:border-[#F3C86A] transition-colors"
+                        className="w-full rounded-lg border border-[#6E472B]/35 bg-white/80 pl-9 pr-3 py-2 text-sm font-bold uppercase text-[#1D3557] placeholder:text-[#6E472B]/45 focus:outline-none focus:border-[#C6922C] transition-colors"
                       />
                     </div>
                     <button
                       type="button"
                       disabled={loadingAction !== null}
                       onClick={handleJoinRoom}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#F3C86A] to-[#C6922C] border border-[#F6EFE2]/50 py-2.5 text-sm font-bold text-[#2B1B12] shadow-[0_0_16px_rgba(198,146,44,0.45)] hover:brightness-105 hover:-translate-y-0.5 disabled:opacity-60"
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#F3C86A] to-[#C6922C] border border-[#6E472B]/50 py-2.5 text-sm font-bold text-[#2B1B12] shadow-[0_0_16px_rgba(198,146,44,0.45)] hover:brightness-105 hover:-translate-y-0.5 disabled:opacity-60"
                     >
                       {loadingAction === 'join' ? (
                         <ButtonSpinner label="Joining Room..." />
