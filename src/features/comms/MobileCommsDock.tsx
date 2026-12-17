@@ -51,12 +51,14 @@ export const MobileCommsDock = memo(function MobileCommsDock({
     micOn,
     speakerOn,
     connectionStatus,
+    audioBlocked,
     speakingMemberIds,
     mutedMemberIds,
     isLocalSpeaking,
     toggleMic,
     toggleSpeaker,
     reconnectVoice,
+    unlockAudio,
   } = useAudioVoiceChat({ roomId, currentMemberId, enabled: true });
 
   const { messages, unreadCount, hasNewMessage, sendMessage, markAllRead } = useRoomChat({
@@ -106,6 +108,17 @@ export const MobileCommsDock = memo(function MobileCommsDock({
     <>
       {/* Persistent Bottom Communication Toolbar (Audio-Only + Text Chat) */}
       <div className="fixed bottom-0 inset-x-0 z-40 px-3 pb-2 pt-1 pointer-events-none">
+        {audioBlocked && (
+          <div className="max-w-3xl mx-auto mb-1.5 flex justify-center pointer-events-auto">
+            <button
+              type="button"
+              onClick={() => void unlockAudio()}
+              className="px-4 py-1.5 rounded-full bg-[#C9972C] text-white text-xs font-extrabold shadow-lg animate-bounce flex items-center gap-1.5"
+            >
+              <Volume2 className="w-3.5 h-3.5" /> Tap to Enable Voice Audio
+            </button>
+          </div>
+        )}
         <div className="max-w-3xl mx-auto pointer-events-auto rounded-2xl bg-[#FFFDF7]/95 backdrop-blur-md border-2 border-[#1F2D3D]/20 shadow-xl px-2.5 py-2 flex items-center justify-between gap-2">
           {/* Left: Mic Toggle + Speaker + Voice Status */}
           <div className="flex items-center gap-1.5 min-w-0">
