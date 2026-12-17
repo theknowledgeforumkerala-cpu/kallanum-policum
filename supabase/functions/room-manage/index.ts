@@ -1,6 +1,7 @@
 // @ts-nocheck — Deno Edge Function runtime
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
+import { buildRoomSnapshot } from '../_shared/snapshot.ts';
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -101,8 +102,9 @@ Deno.serve(async (req) => {
 
       await admin.from('game_settings').insert({ game_id: game.id });
 
+      const snapshot = await buildRoomSnapshot(admin, room.id);
       return new Response(
-        JSON.stringify({ roomCode, roomId: room.id, memberId: hostMember.id, gameId: game.id }),
+        JSON.stringify({ roomCode, roomId: room.id, memberId: hostMember.id, gameId: game.id, snapshot }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -145,8 +147,9 @@ Deno.serve(async (req) => {
             { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
           );
         }
+        const snapshot = await buildRoomSnapshot(admin, room.id);
         return new Response(
-          JSON.stringify({ roomCode: room.code, roomId: room.id, memberId: existingMember.id, gameId: activeGame?.id }),
+          JSON.stringify({ roomCode: room.code, roomId: room.id, memberId: existingMember.id, gameId: activeGame?.id, snapshot }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
@@ -197,8 +200,9 @@ Deno.serve(async (req) => {
           .eq('game_id', activeGame.id);
       }
 
+      const snapshot = await buildRoomSnapshot(admin, room.id);
       return new Response(
-        JSON.stringify({ roomCode: room.code, roomId: room.id, memberId: newMember.id, gameId: activeGame?.id }),
+        JSON.stringify({ roomCode: room.code, roomId: room.id, memberId: newMember.id, gameId: activeGame?.id, snapshot }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }

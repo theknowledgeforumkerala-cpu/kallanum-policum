@@ -1,0 +1,138 @@
+// @ts-nocheck — Deno Edge Function runtime
+export async function buildRoomSnapshot(admin: any, roomId: string) {
+  const { data: room } = await admin.from('rooms').select('*').eq('id', roomId).single();
+  const { data: game } = await admin
+    .from('games')
+    .select('*')
+    .eq('room_id', roomId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single();
+
+  const { data: settings } = await admin
+    .from('game_settings')
+    .select('*')
+    .eq('game_id', game.id)
+    .maybeSingle();
+
+  const { data: membersRaw } = await admin
+    .from('room_members')
+    .select('*, player_profiles!inner(display_name, avatar_config)')
+    .eq('room_id', roomId)
+    .order('turn_order', { ascending: true });
+
+  const { data: rolesRaw } = await admin
+    .from('game_roles')
+    .select('*')
+    .eq('game_id', game.id)
+    .order('slot_index', { ascending: true });
+
+  const { data: roundRaw } = await admin
+    .from('rounds')
+    .select('*')
+    .eq('game_id', game.id)
+    .order('round_number', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  let papers: any[] = [];
+  if (roundRaw) {
+    const { data: papersRaw } = await admin
+      .from('round_papers')
+      .select('paper_index, picked_by_member_id, picked_at')
+      .eq('round_id', roundRaw.id)
+      .order('paper_index', { ascending: true });
+    papers = (papersRaw ?? []).map((p) => ({
+      paperIndex: p.paper_index,
+      pickedByMemberId: p.picked_by_member_id,
+      pickedAt: p.picked_at,
+    }));
+  }
+
+  const { data: scoresRaw } = await admin
+    .from('score_history')
+    .select('*, game_roles!inner(name_ml)')
+    .eq('game_id', game.id);
+
+  return {
+    roomId: room.id,
+    roomCode: room.code,
+    roomName: room.name,
+    hostMemberId: room.host_member_id,
+    gameId: game.id,
+    totalCycles: game.total_cycles,
+    currentRoundNumber: game.current_round_number,
+    totalRounds: game.total_rounds,
+    countdown: {
+      status: game.status,
+      countdownStartedAt: game.countdown_started_at,
+      countdownLockAt: game.countdown_lock_at,
+      countdownEndsAt: game.countdown_ends_at,
+      isJoinLocked: game.is_join_locked,
+    },
+    members: (membersRaw ?? []).map((m) => ({
+      id: m.id,
+      profileId: m.profile_id,
+      displayName: m.player_profiles?.display_name ?? 'Player',
+      role: m.role,
+      turnOrder: m.turn_order,
+      isReady: m.is_ready,
+      isConnected: m.is_connected,
+      isSpectator: m.is_spectator,
+      connectionStatus: m.connection_status,
+      lastHeartbeatAt: m.last_heartbeat_at,
+      missedHeartbeats: m.missed_heartbeats,
+      disconnectedAt: m.disconnected_at,
+      graceExpiresAt: m.grace_expires_at,
+      removedAt: m.removed_at,
+      removalReason: m.removal_reason,
+    })),
+    roles: (rolesRaw ?? []).map((r) => ({
+      id: r.id,
+      nameMl: r.name_ml,
+      points: r.points,
+      isPolice: r.is_police,
+      isThief: r.is_thief,
+      slotIndex: r.slot_index,
+    })),
+    settings: {
+      revealTimerSec: settings?.reveal_timer_sec ?? 20,
+      policeGuessTimerSec: settings?.police_guess_timer_sec ?? 30,
+      discussionTimerSec: settings?.discussion_timer_sec ?? 0,
+      autoReveal: settings?.auto_reveal ?? true,
+      videoMode: settings?.video_mode ?? 'video_voice',
+      heartbeatTimeoutSec: settings?.heartbeat_timeout_sec ?? 12,
+      reconnectGraceSec: settings?.reconnect_grace_sec ?? 60,
+    },
+    currentRound: roundRaw
+      ? {
+          id: roundRaw.id,
+          gameId: roundRaw.game_id,
+          roundNumber: roundRaw.round_number,
+          cycleNumber: roundRaw.cycle_number,
+          folderMemberId: roundRaw.folder_member_id,
+          phase: roundRaw.phase,
+          foldState: roundRaw.fold_state,
+          phaseDeadlineAt: roundRaw.phase_deadline_at,
+          policeMemberId: roundRaw.police_member_id,
+          policeGuessMemberId: roundRaw.police_guess_member_id,
+          guessOutcome: roundRaw.guess_outcome,
+          isPausedForDisconnect: roundRaw.is_paused_for_disconnect,
+          pausedReason: roundRaw.paused_reason,
+        }
+      : null,
+    papers,
+    scores: (scoresRaw ?? []).map((s) => ({
+      roundId: s.round_id,
+      memberId: s.member_id,
+      gameRoleId: s.game_role_id,
+      roleNameMl: s.game_roles?.name_ml ?? '',
+      basePoints: s.base_points,
+      awardedPoints: s.awarded_points,
+      isCorrection: s.is_correction,
+      correctionNote: s.correction_note,
+    })),
+    events: [],
+    leaderboard: {},
+  };
+}
