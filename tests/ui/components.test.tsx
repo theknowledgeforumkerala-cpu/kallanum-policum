@@ -126,18 +126,7 @@ describe('Stage 2-5 UI Components', () => {
     expect(screen.getByText('75%')).toBeInTheDocument();
   });
 
-  it('MobileCommsDock defaults to muted PTT, supports Hold-to-Talk, Lock-to-Talk, chat, and player list', async () => {
-    const fakeTrack = { enabled: true, readyState: 'live', stop: vi.fn() };
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: {
-        getUserMedia: vi.fn().mockResolvedValue({
-          getAudioTracks: () => [fakeTrack],
-          getTracks: () => [fakeTrack],
-        }),
-      },
-    });
-
+  it('MobileCommsDock toggles mic, opens text chat, sends messages, and opens player list', () => {
     render(
       <MobileCommsDock
         players={[
@@ -150,24 +139,10 @@ describe('Stage 2-5 UI Components', () => {
       />
     );
 
-    // Default state: muted HOLD TO TALK
-    const pttBtn = screen.getByLabelText('Hold to Talk');
-    expect(screen.getByText('HOLD TO TALK')).toBeInTheDocument();
-
-    // Pointer down starts holding
-    fireEvent.pointerDown(pttBtn);
-    expect(await screen.findByText(/TALKING/)).toBeInTheDocument();
-
-    // Pointer up returns to muted
-    fireEvent.pointerUp(pttBtn);
-    expect(await screen.findByText('HOLD TO TALK')).toBeInTheDocument();
-
-    // Hold + Lock enters LOCKED mode, then Unlock returns to muted
-    fireEvent.pointerDown(pttBtn);
-    fireEvent.click(await screen.findByLabelText('Lock Microphone'));
-    expect(await screen.findByText(/LOCKED/)).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Unlock Microphone'));
-    expect(await screen.findByText('HOLD TO TALK')).toBeInTheDocument();
+    // Mic toggle starts enabled, toggles to muted
+    const micBtn = screen.getByLabelText('Mute Microphone');
+    fireEvent.click(micBtn);
+    expect(screen.getByLabelText('Unmute Microphone')).toBeInTheDocument();
 
     // Open text chat drawer and send a message
     fireEvent.click(screen.getByLabelText('Toggle Text Chat'));
