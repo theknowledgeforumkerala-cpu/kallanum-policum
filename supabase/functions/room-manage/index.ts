@@ -137,6 +137,12 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
+      if (room.is_closed) {
+        return new Response(JSON.stringify({ error: 'This room has been closed by the Host.' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
 
       const { data: activeGame } = await admin
         .from('games')
@@ -157,10 +163,26 @@ Deno.serve(async (req) => {
 
       if (existingMember) {
         if (existingMember.connection_status === 'removed_due_to_disconnect') {
-          return new Response(
-            JSON.stringify({ error: 'Removed player cannot rejoin the current game.' }),
-            { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
+          const canRejoinLobby =
+            activeGame?.status === 'lobby' &&
+            (existingMember.removal_reason === 'player_left' ||
+              existingMember.removal_reason === 'host_transferred_and_left');
+          if (!canRejoinLobby) {
+            return new Response(
+              JSON.stringify({ error: 'Removed player cannot rejoin the current game.' }),
+              { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+          await admin
+            .from('room_members')
+            .update({
+              connection_status: 'connected',
+              is_connected: true,
+              is_ready: false,
+              removed_at: null,
+              removal_reason: null,
+            })
+            .eq('id', existingMember.id);
         }
         const snapshot = await buildRoomSnapshot(admin, room.id);
         return new Response(
@@ -220,6 +242,266 @@ Deno.serve(async (req) => {
         JSON.stringify({ roomCode: room.code, roomId: room.id, memberId: newMember.id, gameId: activeGame?.id, snapshot }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
+    }
+
+    if (action === 'close_room') {
+      const code = String(body.roomCode ?? '').trim().toUpperCase();
+      const { actorMemberId } = body;
+      const { data: room } = await admin.from('rooms').select('*').eq('code', code).single();
+      if (!room || room.host_member_id !== actorMemberId) {
+        return new Response(JSON.stringify({ error: 'Only the Host can close the room.' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const nowIso = new Date().toISOString();
+      await admin.from('rooms').update({ is_closed: true, closed_at: nowIso }).eq('id', room.id);
+      await admin
+        .from('room_members')
+        .update({
+          connection_status: 'removed_due_to_disconnect',
+          is_connected: false,
+          removed_at: nowIso,
+          removal_reason: 'host_closed_room',
+        })
+        .eq('room_id', room.id)
+        .neq('connection_status', 'removed_due_to_disconnect');
+
+      const { data: latestGame } = await admin
+        .from('games')
+        .select('id, status')
+        .eq('room_id', room.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latestGame) {
+        if (latestGame.status !== 'completed') {
+          await admin.from('games').update({ status: 'completed', completed_at: nowIso }).eq('id', latestGame.id);
+        }
+        await admin.from('game_events').insert({
+          game_id: latestGame.id,
+          actor_member_id: actorMemberId,
+          event_type: 'room_closed',
+          payload: { reason: 'Host closed the room' },
+        });
+      }
+
+      const snapshot = await buildRoomSnapshot(admin, room.id);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (action === 'mute_member') {
+      const code = String(body.roomCode ?? '').trim().toUpperCase();
+      const { actorMemberId, targetMemberId, muted } = body;
+      const { data: room } = await admin.from('rooms').select('*').eq('code', code).single();
+      if (!room || room.host_member_id !== actorMemberId) {
+        return new Response(JSON.stringify({ error: 'Only the Host can mute players.' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      await admin
+        .from('room_members')
+        .update({ is_host_muted: Boolean(muted) })
+        .eq('room_id', room.id)
+        .eq('id', targetMemberId);
+
+      const { data: latestGame } = await admin
+        .from('games')
+        .select('id')
+        .eq('room_id', room.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latestGame) {
+        await admin.from('game_events').insert({
+          game_id: latestGame.id,
+          actor_member_id: actorMemberId,
+          event_type: muted ? 'member_muted' : 'member_unmuted',
+          payload: { targetMemberId, muted: Boolean(muted) },
+        });
+      }
+
+      const snapshot = await buildRoomSnapshot(admin, room.id);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (action === 'kick_member') {
+      const code = String(body.roomCode ?? '').trim().toUpperCase();
+      const { actorMemberId, targetMemberId, reason } = body;
+      const cleanReason = String(reason ?? '').trim();
+      if (!cleanReason) {
+        return new Response(JSON.stringify({ error: 'A kick reason is required.' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const { data: room } = await admin.from('rooms').select('*').eq('code', code).single();
+      if (!room || room.host_member_id !== actorMemberId) {
+        return new Response(JSON.stringify({ error: 'Only the Host can kick players.' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      if (targetMemberId === actorMemberId) {
+        return new Response(JSON.stringify({ error: 'Host cannot kick themselves.' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const nowIso = new Date().toISOString();
+      await admin
+        .from('room_members')
+        .update({
+          connection_status: 'removed_due_to_disconnect',
+          is_connected: false,
+          removed_at: nowIso,
+          removal_reason: `kicked:${cleanReason}`,
+        })
+        .eq('room_id', room.id)
+        .eq('id', targetMemberId);
+
+      const { data: latestGame } = await admin
+        .from('games')
+        .select('id')
+        .eq('room_id', room.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latestGame) {
+        await admin
+          .from('game_players')
+          .update({ is_removed: true })
+          .eq('game_id', latestGame.id)
+          .eq('member_id', targetMemberId);
+        await admin.from('game_events').insert({
+          game_id: latestGame.id,
+          actor_member_id: actorMemberId,
+          event_type: 'member_kicked',
+          payload: { targetMemberId, reason: cleanReason },
+        });
+      }
+
+      const snapshot = await buildRoomSnapshot(admin, room.id);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (action === 'leave_room') {
+      const code = String(body.roomCode ?? '').trim().toUpperCase();
+      const { memberId } = body;
+      const { data: room } = await admin.from('rooms').select('*').eq('code', code).single();
+      if (!room) {
+        return new Response(JSON.stringify({ error: 'Room not found' }), {
+          status: 404,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const nowIso = new Date().toISOString();
+      await admin
+        .from('room_members')
+        .update({
+          connection_status: 'removed_due_to_disconnect',
+          is_connected: false,
+          is_ready: false,
+          removed_at: nowIso,
+          removal_reason: 'player_left',
+        })
+        .eq('room_id', room.id)
+        .eq('id', memberId);
+
+      const { data: latestGame } = await admin
+        .from('games')
+        .select('id')
+        .eq('room_id', room.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latestGame) {
+        await admin.from('game_events').insert({
+          game_id: latestGame.id,
+          actor_member_id: memberId,
+          event_type: 'member_left',
+          payload: { memberId },
+        });
+      }
+
+      const snapshot = await buildRoomSnapshot(admin, room.id);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (action === 'transfer_host') {
+      const code = String(body.roomCode ?? '').trim().toUpperCase();
+      const { actorMemberId, targetMemberId } = body;
+      const { data: room } = await admin.from('rooms').select('*').eq('code', code).single();
+      if (!room || room.host_member_id !== actorMemberId) {
+        return new Response(JSON.stringify({ error: 'Only the Host can transfer host privileges.' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      if (!targetMemberId || targetMemberId === actorMemberId) {
+        return new Response(JSON.stringify({ error: 'Select another eligible player as the new Host.' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const { data: target } = await admin
+        .from('room_members')
+        .select('*')
+        .eq('room_id', room.id)
+        .eq('id', targetMemberId)
+        .neq('connection_status', 'removed_due_to_disconnect')
+        .maybeSingle();
+      if (!target) {
+        return new Response(JSON.stringify({ error: 'Selected player is not eligible.' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      await admin.from('rooms').update({ host_member_id: targetMemberId }).eq('id', room.id);
+      await admin.from('room_members').update({ role: 'host' }).eq('id', targetMemberId);
+      await admin
+        .from('room_members')
+        .update({
+          role: 'player',
+          connection_status: 'removed_due_to_disconnect',
+          is_connected: false,
+          is_ready: false,
+          removed_at: nowIso,
+          removal_reason: 'host_transferred_and_left',
+        })
+        .eq('id', actorMemberId);
+
+      const { data: latestGame } = await admin
+        .from('games')
+        .select('id')
+        .eq('room_id', room.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latestGame) {
+        await admin.from('game_events').insert({
+          game_id: latestGame.id,
+          actor_member_id: actorMemberId,
+          event_type: 'host_transferred',
+          payload: { previousHostId: actorMemberId, newHostId: targetMemberId },
+        });
+      }
+
+      const snapshot = await buildRoomSnapshot(admin, room.id);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
     }
 
     return new Response(JSON.stringify({ error: 'Unsupported action' }), {

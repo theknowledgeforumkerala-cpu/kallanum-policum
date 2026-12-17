@@ -53,6 +53,60 @@ Deno.serve(async (req) => {
         })
         .eq('id', game.id);
 
+      // Update persistent room_leaderboard statistics from actual saved game results
+      const { data: roundsInGame } = await admin.from('rounds').select('id').eq('game_id', game.id);
+      const roundIds = (roundsInGame ?? []).map((r) => r.id);
+      const { data: guessesInGame } =
+        roundIds.length > 0
+          ? await admin
+              .from('police_guesses')
+              .select('police_member_id, is_correct')
+              .in('round_id', roundIds)
+          : { data: [] };
+
+      const policeStats = new Map<string, { attempts: number; correct: number }>();
+      for (const g of guessesInGame ?? []) {
+        const cur = policeStats.get(g.police_member_id) ?? { attempts: 0, correct: 0 };
+        cur.attempts += 1;
+        if (g.is_correct) cur.correct += 1;
+        policeStats.set(g.police_member_id, cur);
+      }
+
+      const participantIds = Array.from(new Set([...totals.keys(), ...activePlayers.map((p) => p.member_id)]));
+      for (const mId of participantIds) {
+        const gameTotal = totals.get(mId) ?? 0;
+        const isWinner = winners.includes(mId);
+        const pStat = policeStats.get(mId) ?? { attempts: 0, correct: 0 };
+
+        const { data: existingLb } = await admin
+          .from('room_leaderboard')
+          .select('*')
+          .eq('room_id', roomId)
+          .eq('member_id', mId)
+          .maybeSingle();
+
+        const nextStreak = isWinner ? (existingLb?.current_win_streak ?? 0) + 1 : 0;
+        const bestStreak = Math.max(existingLb?.best_win_streak ?? 0, nextStreak);
+        const highestSingle = Math.max(existingLb?.highest_single_game_score ?? 0, gameTotal);
+
+        await admin.from('room_leaderboard').upsert(
+          {
+            room_id: roomId,
+            member_id: mId,
+            games_played: (existingLb?.games_played ?? 0) + 1,
+            wins: (existingLb?.wins ?? 0) + (isWinner ? 1 : 0),
+            total_points: (existingLb?.total_points ?? 0) + gameTotal,
+            highest_single_game_score: highestSingle,
+            police_attempts: (existingLb?.police_attempts ?? 0) + pStat.attempts,
+            police_correct: (existingLb?.police_correct ?? 0) + pStat.correct,
+            current_win_streak: nextStreak,
+            best_win_streak: bestStreak,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'room_id,member_id' }
+        );
+      }
+
       const snapshot = await buildRoomSnapshot(admin, roomId);
       return new Response(JSON.stringify(snapshot), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

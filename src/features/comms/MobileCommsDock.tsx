@@ -12,6 +12,7 @@ import {
   VolumeX,
   ArrowDown,
   Crown,
+  UserX,
 } from 'lucide-react';
 import { useAudioVoiceChat } from '@/features/comms/useAudioVoiceChat';
 import { useRoomChat } from '@/features/comms/useRoomChat';
@@ -23,6 +24,7 @@ export interface CommsPlayerInfo {
   isHost?: boolean;
   isMe?: boolean;
   mic?: boolean;
+  isHostMuted?: boolean;
 }
 
 interface MobileCommsDockProps {
@@ -31,6 +33,11 @@ interface MobileCommsDockProps {
   currentMemberId: string;
   currentMemberName: string;
   currentMemberAvatar: string;
+  isHost?: boolean;
+  isHostMuted?: boolean;
+  voiceVolume?: number;
+  onHostMuteToggle?: (memberId: string, muted: boolean) => void;
+  onHostKickClick?: (memberId: string, name: string) => void;
 }
 
 export const MobileCommsDock = memo(function MobileCommsDock({
@@ -39,6 +46,11 @@ export const MobileCommsDock = memo(function MobileCommsDock({
   currentMemberId,
   currentMemberName,
   currentMemberAvatar,
+  isHost = false,
+  isHostMuted = false,
+  voiceVolume = 100,
+  onHostMuteToggle,
+  onHostKickClick,
 }: MobileCommsDockProps) {
   const [chatOpen, setChatOpen] = useState(false);
   const [playersOpen, setPlayersOpen] = useState(false);
@@ -59,7 +71,13 @@ export const MobileCommsDock = memo(function MobileCommsDock({
     toggleSpeaker,
     reconnectVoice,
     unlockAudio,
-  } = useAudioVoiceChat({ roomId, currentMemberId, enabled: true });
+  } = useAudioVoiceChat({
+    roomId,
+    currentMemberId,
+    enabled: true,
+    isHostMuted,
+    voiceVolume,
+  });
 
   const { messages, unreadCount, hasNewMessage, sendMessage, markAllRead } = useRoomChat({
     roomId,
@@ -124,16 +142,21 @@ export const MobileCommsDock = memo(function MobileCommsDock({
           <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
+              disabled={isHostMuted}
               onClick={() => void toggleMic()}
-              aria-label={micOn ? 'Mute Microphone' : 'Unmute Microphone'}
+              aria-label={isHostMuted ? 'Muted by Host' : micOn ? 'Mute Microphone' : 'Unmute Microphone'}
               className={`relative h-10 px-3 rounded-xl font-bold text-xs flex items-center gap-1.5 transition active:scale-95 ${
-                micOn
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                  : 'bg-[#B84A39] text-white hover:bg-[#9f3b2c]'
+                isHostMuted
+                  ? 'bg-[#B84A39]/80 text-white cursor-not-allowed'
+                  : micOn
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-[#B84A39] text-white hover:bg-[#9f3b2c]'
               } ${isLocalSpeaking ? 'ring-2 ring-emerald-300 ring-offset-1' : ''}`}
             >
               {micOn ? <Mic className="w-4 h-4 shrink-0" /> : <MicOff className="w-4 h-4 shrink-0" />}
-              <span className="hidden sm:inline">{micOn ? 'Mic On' : 'Muted'}</span>
+              <span className="hidden sm:inline">
+                {isHostMuted ? 'Host Muted' : micOn ? 'Mic On' : 'Muted'}
+              </span>
             </button>
 
             <button
@@ -345,11 +368,11 @@ export const MobileCommsDock = memo(function MobileCommsDock({
             <div className="p-3 space-y-2 overflow-y-auto">
               {players.map((p) => {
                 const isSpeaking = speakingMemberIds.includes(p.id);
-                const isMuted = mutedMemberIds.includes(p.id) || p.mic === false;
+                const isMuted = p.isHostMuted || mutedMemberIds.includes(p.id) || p.mic === false;
                 return (
                   <div
                     key={p.id}
-                    className={`flex items-center justify-between px-3 py-2 rounded-xl border ${
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
                       isSpeaking
                         ? 'bg-emerald-50 border-emerald-400'
                         : 'bg-[#F7F1E1]/70 border-[#1F2D3D]/10'
@@ -365,19 +388,59 @@ export const MobileCommsDock = memo(function MobileCommsDock({
                           {p.isHost && <Crown className="w-3 h-3 text-[#C9972C] shrink-0" />}
                         </div>
                         <span className="text-[10px] text-[#1F2D3D]/60">
-                          {isSpeaking ? 'Speaking...' : isMuted ? 'Muted' : 'Listening'}
+                          {p.isHostMuted
+                            ? 'Muted by Host'
+                            : isSpeaking
+                              ? 'Speaking...'
+                              : isMuted
+                                ? 'Muted'
+                                : 'Listening'}
                         </span>
                       </div>
                     </div>
-                    {isMuted ? (
-                      <MicOff className="w-4 h-4 text-[#B84A39] shrink-0" />
-                    ) : (
-                      <Mic
-                        className={`w-4 h-4 shrink-0 ${
-                          isSpeaking ? 'text-emerald-600 animate-pulse' : 'text-[#2F6F73]'
-                        }`}
-                      />
-                    )}
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isHost && p.id !== currentMemberId && (
+                        <>
+                          {onHostMuteToggle && (
+                            <button
+                              type="button"
+                              onClick={() => onHostMuteToggle(p.id, !p.isHostMuted)}
+                              title={p.isHostMuted ? 'Unmute Player' : 'Mute Player for Everyone'}
+                              className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
+                                p.isHostMuted
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-white text-[#1F2D3D] border-[#1F2D3D]/20 hover:bg-[#F7F1E1]'
+                              }`}
+                            >
+                              {p.isHostMuted ? 'Unmute' : 'Mute'}
+                            </button>
+                          )}
+                          {onHostKickClick && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPlayersOpen(false);
+                                onHostKickClick(p.id, p.name);
+                              }}
+                              title="Kick Player"
+                              className="p-1.5 rounded-lg bg-[#B84A39]/10 text-[#B84A39] hover:bg-[#B84A39]/20"
+                            >
+                              <UserX className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {isMuted ? (
+                        <MicOff className="w-4 h-4 text-[#B84A39] shrink-0" />
+                      ) : (
+                        <Mic
+                          className={`w-4 h-4 shrink-0 ${
+                            isSpeaking ? 'text-emerald-600 animate-pulse' : 'text-[#2F6F73]'
+                          }`}
+                        />
+                      )}
+                    </div>
                   </div>
                 );
               })}

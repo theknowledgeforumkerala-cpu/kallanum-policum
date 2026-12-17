@@ -67,6 +67,8 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
     { data: rolesRaw },
     { data: roundRaw },
     { data: scoresRaw },
+    { data: leaderboardRaw },
+    { data: eventsRaw },
   ] = await Promise.all([
     admin.from('game_settings').select('*').eq('game_id', game.id).maybeSingle(),
     admin
@@ -90,6 +92,13 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
       .from('score_history')
       .select('*, game_roles!inner(name_ml)')
       .eq('game_id', game.id),
+    admin.from('room_leaderboard').select('*').eq('room_id', roomId),
+    admin
+      .from('game_events')
+      .select('*')
+      .eq('game_id', game.id)
+      .order('seq', { ascending: false })
+      .limit(15),
   ]);
 
   let papers: any[] = [];
@@ -126,8 +135,11 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
     roomId: room.id,
     roomCode: room.code,
     roomName: room.name,
+    isRoomClosed: Boolean(room.is_closed),
     hostMemberId: room.host_member_id,
     gameId: game.id,
+    gameStatus: game.status,
+    winnerMemberIds: game.winner_member_ids ?? [],
     totalCycles: game.total_cycles,
     currentRoundNumber: game.current_round_number,
     totalRounds: game.total_rounds,
@@ -154,6 +166,7 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
       graceExpiresAt: m.grace_expires_at,
       removedAt: m.removed_at,
       removalReason: m.removal_reason,
+      isHostMuted: Boolean(m.is_host_muted),
     })),
     roles: (rolesRaw ?? []).map((r) => ({
       id: r.id,
@@ -201,7 +214,29 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
       isCorrection: s.is_correction,
       correctionNote: s.correction_note,
     })),
-    events: [],
-    leaderboard: {},
+    events: (eventsRaw ?? []).map((ev) => ({
+      id: ev.id,
+      seq: ev.seq,
+      eventType: ev.event_type,
+      actorMemberId: ev.actor_member_id,
+      payload: ev.payload ?? {},
+      createdAt: ev.created_at,
+    })),
+    leaderboard: Object.fromEntries(
+      (leaderboardRaw ?? []).map((lb) => [
+        lb.member_id,
+        {
+          memberId: lb.member_id,
+          gamesPlayed: lb.games_played,
+          wins: lb.wins,
+          totalPoints: lb.total_points,
+          highestSingleGameScore: lb.highest_single_game_score,
+          policeAttempts: lb.police_attempts,
+          policeCorrect: lb.police_correct,
+          currentWinStreak: lb.current_win_streak,
+          bestWinStreak: lb.best_win_streak,
+        },
+      ])
+    ),
   };
 }

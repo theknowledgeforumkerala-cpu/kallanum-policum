@@ -3,6 +3,7 @@ import type {
   GameEventRecord,
   GameRole,
   GameSettings,
+  GameStatus,
   LeaderboardEntry,
   RoomMember,
   RoundPaperSlot,
@@ -15,8 +16,11 @@ export interface RoomSnapshot {
   roomId: string;
   roomCode: string;
   roomName: string;
+  isRoomClosed?: boolean;
   hostMemberId: string;
   gameId: string;
+  gameStatus?: GameStatus;
+  winnerMemberIds?: string[];
   totalCycles: number;
   currentRoundNumber: number;
   totalRounds: number;
@@ -82,4 +86,10 @@ export interface GameTransport {
   }): Promise<RoomSnapshot>;
   revealRole(input: { roomCode: string; memberId: string }): Promise<RoomSnapshot>;
   advanceRound(input: { roomCode: string; actorMemberId: string }): Promise<RoomSnapshot>;
+  muteMember?(input: { roomCode: string; actorMemberId: string; targetMemberId: string; muted: boolean }): Promise<RoomSnapshot>;
+  kickMember?(input: { roomCode: string; actorMemberId: string; targetMemberId: string; reason: string }): Promise<RoomSnapshot>;
+  closeRoom?(input: { roomCode: string; actorMemberId: string }): Promise<RoomSnapshot>;
+  leaveRoom?(input: { roomCode: string; memberId: string }): Promise<RoomSnapshot>;
+  transferHost?(input: { roomCode: string; actorMemberId: string; targetMemberId: string }): Promise<RoomSnapshot>;
+  playAgain?(input: { roomCode: string; actorMemberId: string }): Promise<RoomSnapshot>;
 }

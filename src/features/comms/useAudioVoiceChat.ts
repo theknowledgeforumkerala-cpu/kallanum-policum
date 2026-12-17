@@ -16,6 +16,8 @@ interface UseAudioVoiceChatOptions {
   roomId?: string;
   currentMemberId: string;
   enabled?: boolean;
+  isHostMuted?: boolean;
+  voiceVolume?: number; // 0..100
 }
 
 const ICE_SERVERS: RTCIceServer[] = [
@@ -27,6 +29,8 @@ export function useAudioVoiceChat({
   roomId,
   currentMemberId,
   enabled = true,
+  isHostMuted = false,
+  voiceVolume = 100,
 }: UseAudioVoiceChatOptions) {
   const [micOn, setMicOn] = useState(true);
   const [speakerOn, setSpeakerOn] = useState(true);
@@ -44,12 +48,21 @@ export function useAudioVoiceChat({
   const localStreamRef = useRef<MediaStream | null>(null);
   const signalChannelRef = useRef<ReturnType<ReturnType<typeof getSupabaseClient>['channel']> | null>(null);
   const speakerOnRef = useRef(speakerOn);
-  const micOnRef = useRef(micOn);
+  const micOnRef = useRef(micOn && !isHostMuted);
+  const volumeRef = useRef(Math.max(0, Math.min(1, voiceVolume / 100)));
+
+  useEffect(() => {
+    volumeRef.current = Math.max(0, Math.min(1, voiceVolume / 100));
+    audioElsRef.current.forEach((el) => {
+      el.volume = volumeRef.current;
+    });
+  }, [voiceVolume]);
 
   useEffect(() => {
     speakerOnRef.current = speakerOn;
     audioElsRef.current.forEach((el) => {
       el.muted = !speakerOn;
+      el.volume = volumeRef.current;
       if (speakerOn) {
         el.play().catch(() => setAudioBlocked(true));
       }
@@ -57,8 +70,23 @@ export function useAudioVoiceChat({
   }, [speakerOn]);
 
   useEffect(() => {
-    micOnRef.current = micOn;
-  }, [micOn]);
+    const effective = micOn && !isHostMuted;
+    micOnRef.current = effective;
+    if (roomRef.current) {
+      void roomRef.current.localParticipant
+        .setMicrophoneEnabled(effective, {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        })
+        .catch(() => {});
+    }
+    if (localStreamRef.current) {
+      localStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = effective;
+      });
+    }
+  }, [isHostMuted, micOn]);
 
   const attachRemoteAudioElement = useCallback((peerId: string, el: HTMLAudioElement) => {
     const existing = audioElsRef.current.get(peerId);
@@ -69,6 +97,7 @@ export function useAudioVoiceChat({
     el.autoplay = true;
     el.setAttribute('playsinline', 'true');
     el.muted = !speakerOnRef.current;
+    el.volume = volumeRef.current;
     el.style.display = 'none';
     document.body.appendChild(el);
     audioElsRef.current.set(peerId, el);
@@ -452,6 +481,7 @@ export function useAudioVoiceChat({
   }, []);
 
   const toggleMic = useCallback(async () => {
+    if (isHostMuted) return; // Server-enforced host mute cannot be bypassed locally
     const next = !micOn;
     setMicOn(next);
     void unlockAudio();
@@ -482,7 +512,7 @@ export function useAudioVoiceChat({
         payload: { from: currentMemberId, kind: 'mic-state', muted: !next },
       });
     }
-  }, [currentMemberId, micOn, syncMutedState, unlockAudio]);
+  }, [currentMemberId, isHostMuted, micOn, syncMutedState, unlockAudio]);
 
   const toggleSpeaker = useCallback(() => {
     const next = !speakerOn;
@@ -495,22 +525,25 @@ export function useAudioVoiceChat({
     void connectVoice();
   }, [connectVoice, unlockAudio]);
 
-  const effectiveSpeakingIds = localSpeaking
-    ? Array.from(new Set([...speakingMemberIds, currentMemberId]))
-    : speakingMemberIds.filter((id) => id !== currentMemberId);
+  const effectiveMicOn = micOn && !isHostMuted;
 
-  const effectiveMutedIds = !micOn
+  const effectiveSpeakingIds =
+    localSpeaking && effectiveMicOn
+      ? Array.from(new Set([...speakingMemberIds, currentMemberId]))
+      : speakingMemberIds.filter((id) => id !== currentMemberId);
+
+  const effectiveMutedIds = !effectiveMicOn
     ? Array.from(new Set([...mutedMemberIds, currentMemberId]))
     : mutedMemberIds.filter((id) => id !== currentMemberId);
 
   return {
-    micOn,
+    micOn: effectiveMicOn,
     speakerOn,
     connectionStatus,
     audioBlocked,
     speakingMemberIds: effectiveSpeakingIds,
     mutedMemberIds: effectiveMutedIds,
-    isLocalSpeaking: localSpeaking && micOn,
+    isLocalSpeaking: localSpeaking && effectiveMicOn,
     toggleMic,
     toggleSpeaker,
     reconnectVoice,

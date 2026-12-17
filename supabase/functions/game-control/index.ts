@@ -247,6 +247,94 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === 'play_again') {
+      const { actorMemberId } = body;
+      const { data: room } = await admin.from('rooms').select('*').eq('id', roomId).single();
+      if (!room || room.is_closed) {
+        return new Response(JSON.stringify({ error: 'Room is closed.' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      if (room.host_member_id !== actorMemberId) {
+        return new Response(JSON.stringify({ error: 'Only the Host can start a new game.' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const { data: members } = await admin
+        .from('room_members')
+        .select('*')
+        .eq('room_id', roomId)
+        .neq('connection_status', 'removed_due_to_disconnect')
+        .eq('is_spectator', false);
+
+      const eligible = members ?? [];
+      if (eligible.length < 4) {
+        return new Response(
+          JSON.stringify({ error: 'Waiting for more players (minimum 4 eligible players required).' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      await admin
+        .from('room_members')
+        .update({ is_ready: false })
+        .eq('room_id', roomId)
+        .neq('connection_status', 'removed_due_to_disconnect');
+
+      const { data: newGame, error: newGameErr } = await admin
+        .from('games')
+        .insert({
+          room_id: roomId,
+          status: 'lobby',
+          total_cycles: 1,
+          total_rounds: eligible.length,
+          current_round_number: 0,
+          current_cycle: 1,
+        })
+        .select('*')
+        .single();
+      if (newGameErr) throw newGameErr;
+
+      await admin.from('game_settings').insert({
+        game_id: newGame.id,
+        video_mode: 'voice_only',
+      });
+
+      const defaultRoles = [
+        { name_ml: 'പോലീസ്', points: 100, is_police: true, is_thief: false },
+        { name_ml: 'കള്ളൻ', points: 0, is_police: false, is_thief: true },
+        { name_ml: 'രാജാവ്', points: 2000, is_police: false, is_thief: false },
+        { name_ml: 'രാജ്ഞി', points: 1500, is_police: false, is_thief: false },
+        { name_ml: 'മന്ത്രി', points: 1000, is_police: false, is_thief: false },
+        { name_ml: 'രാജകുമാരൻ', points: 800, is_police: false, is_thief: false },
+        { name_ml: 'സൈനികൻ', points: 500, is_police: false, is_thief: false },
+        { name_ml: 'കാവൽക്കാരൻ', points: 400, is_police: false, is_thief: false },
+        { name_ml: 'ജാസൂസ്', points: 600, is_police: false, is_thief: false },
+        { name_ml: 'അധ്യാപകൻ', points: 350, is_police: false, is_thief: false },
+        { name_ml: 'വ്യാപാരി', points: 300, is_police: false, is_thief: false },
+        { name_ml: 'കർഷകൻ', points: 250, is_police: false, is_thief: false },
+        { name_ml: 'മുനി', points: 450, is_police: false, is_thief: false },
+      ];
+      const rolesToInsert = Array.from({ length: eligible.length }, (_, idx) => {
+        const r = defaultRoles[idx] ?? {
+          name_ml: `കഥാപാത്രം-${idx + 1}`,
+          points: 200,
+          is_police: false,
+          is_thief: false,
+        };
+        return { game_id: newGame.id, ...r, slot_index: idx };
+      });
+      await admin.from('game_roles').insert(rolesToInsert);
+
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     return new Response(JSON.stringify({ error: 'Unknown action' }), {
       status: 400,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

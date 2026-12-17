@@ -4,11 +4,14 @@ import {
   Plus, Minus, Copy, Check, Mic, MicOff,
   Volume2, VolumeX, Shield, Crown, ChevronRight, BookOpen,
   CheckCircle2, XCircle, Clock, RotateCcw, Lock, Share2, Trophy,
-  Play, ArrowRight, Sparkles, LogOut, Loader2, AlertTriangle
+  Play, ArrowRight, Sparkles, LogOut, Loader2, AlertTriangle,
+  Sliders, UserX, ArrowRightLeft, X
 } from 'lucide-react';
 import { MobileCommsDock } from '@/features/comms/MobileCommsDock';
 import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
 import { ConnectionBanner } from '@/features/comms/ConnectionBanner';
+import { VictoryScreen } from '@/features/game/VictoryScreen';
+import { loadSoundSettings, saveSoundSettings, type SoundSettingsState } from '@/features/audio/soundSettings';
 import { SupabaseTransport } from '@/lib/transport/supabaseTransport';
 import { getSupabaseClient } from '@/lib/supabase/client';
 import { computeCountdownState, MIN_PLAYERS } from '@/lib/game/stateMachine';
@@ -27,6 +30,9 @@ class StationeryAudio {
   constructor() {
     this.ctx = null;
     this.enabled = true;
+    this.paperEnabled = true;
+    this.sfxEnabled = true;
+    this.notifEnabled = true;
   }
 
   init() {
@@ -68,32 +74,37 @@ class StationeryAudio {
   }
 
   playClose() {
+    if (!this.paperEnabled) return;
     this.burst(0.14, 2100, 0.15);
     setTimeout(() => this.burst(0.11, 1500, 0.11), 150);
   }
 
   playShake() {
+    if (!this.paperEnabled) return;
     for (let i = 0; i < 5; i++) {
       setTimeout(() => this.burst(0.085, 2400 + Math.random() * 700, 0.1), i * 105);
     }
   }
 
   playDrop() {
+    if (!this.paperEnabled) return;
     this.burst(0.08, 650, 0.16, 'lowpass');
     setTimeout(() => this.burst(0.06, 950, 0.12, 'lowpass'), 65);
     setTimeout(() => this.burst(0.09, 1300, 0.09, 'bandpass'), 135);
   }
 
   playPick() {
+    if (!this.paperEnabled) return;
     this.burst(0.09, 2700, 0.12);
   }
 
   playPen() {
+    if (!this.paperEnabled) return;
     this.burst(0.055, 3900, 0.045, 'highpass');
   }
 
   playChime(ok = true) {
-    if (!this.enabled) return;
+    if (!this.enabled || !this.sfxEnabled) return;
     try {
       this.init();
       if (!this.ctx) return;
@@ -113,6 +124,33 @@ class StationeryAudio {
         osc.stop(now + idx * 0.09 + 0.4);
       });
     } catch (_) {}
+  }
+
+  playVictory() {
+    if (!this.enabled || !this.sfxEnabled) return;
+    try {
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, now + idx * 0.11);
+        g.gain.setValueAtTime(0.001, now + idx * 0.11);
+        g.gain.linearRampToValueAtTime(0.11, now + idx * 0.11 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.55);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now + idx * 0.11);
+        osc.stop(now + idx * 0.11 + 0.58);
+      });
+    } catch (_) {}
+  }
+
+  playNotification() {
+    if (!this.enabled || !this.notifEnabled) return;
+    this.burst(0.09, 1600, 0.09, 'sine');
   }
 }
 
@@ -320,7 +358,14 @@ export default function StationeryGame() {
 
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [soundOn, setSoundOn] = useState(true);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+  const [soundSettings, setSoundSettings] = useState<SoundSettingsState>(() => loadSoundSettings());
+  const [showSoundModal, setShowSoundModal] = useState(false);
+  const [showCloseRoomModal, setShowCloseRoomModal] = useState(false);
+  const [showTransferHostModal, setShowTransferHostModal] = useState(false);
+  const [transferTargetId, setTransferTargetId] = useState<string>('');
+  const [kickTarget, setKickTarget] = useState<{ id: string; name: string } | null>(null);
+  const [kickReason, setKickReason] = useState('AFK / Inactive');
   const [copiedCode, setCopiedCode] = useState(false);
 
   // Host setup state
@@ -338,10 +383,16 @@ export default function StationeryGame() {
   const [mobileLedgerTab, setMobileLedgerTab] = useState<'round' | 'leaderboard'>('round');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const lastRoundIdRef = useRef<string | null>(null);
+  const prevHostMutedRef = useRef<boolean>(false);
+  const prevGameStatusRef = useRef<string | null>(null);
 
   useEffect(() => {
-    audio.enabled = soundOn;
-  }, [soundOn]);
+    audio.paperEnabled = soundSettings.paperSounds;
+    audio.sfxEnabled = soundSettings.gameSfx;
+    audio.notifEnabled = soundSettings.notificationSounds;
+    audio.enabled = soundSettings.gameSfx || soundSettings.paperSounds || soundSettings.notificationSounds;
+    saveSoundSettings(soundSettings);
+  }, [soundSettings]);
 
   // Auto-restore room session on page refresh so players stay in their room
   useEffect(() => {
@@ -488,6 +539,7 @@ export default function StationeryGame() {
   const currentRound = snapshot?.currentRound ?? null;
   const page = useMemo(() => {
     if (!snapshot || !memberId) return 'home';
+    if (snapshot.gameStatus === 'completed') return 'victory';
     if (!currentRound) return 'lobby';
     switch (currentRound.phase) {
       case 'fold_shake_drop':
@@ -523,6 +575,52 @@ export default function StationeryGame() {
   const countdownState = snapshot ? computeCountdownState(snapshot.countdown, nowMs) : null;
   const isCountdownLocked = countdownState?.isJoinLocked ?? false;
   const malayalamSuggestion = useMemo(() => convertManglishToMalayalam(manglishInput), [manglishInput]);
+
+  // Synchronized room-closed, kick, host-mute, and victory notifications
+  useEffect(() => {
+    if (!snapshot || !me) return;
+
+    if (snapshot.isRoomClosed) {
+      audio.playNotification();
+      safeStorage.remove(SESSION_KEY);
+      setSavedSession(null);
+      setSnapshot(null);
+      setMemberId(null);
+      setMySecretRole(null);
+      setNoticeMsg('The Host has closed the room.');
+      return;
+    }
+
+    if (me.connectionStatus === 'removed_due_to_disconnect') {
+      const reason = me.removalReason || '';
+      audio.playNotification();
+      safeStorage.remove(SESSION_KEY);
+      setSavedSession(null);
+      setSnapshot(null);
+      setMemberId(null);
+      setMySecretRole(null);
+      if (reason.startsWith('kicked:')) {
+        setNoticeMsg(`You were removed by the Host: ${reason.slice(7)}`);
+      } else if (reason === 'host_closed_room') {
+        setNoticeMsg('The Host has closed the room.');
+      } else if (reason !== 'player_left' && reason !== 'host_transferred_and_left') {
+        setNoticeMsg('You were disconnected from the room.');
+      }
+      return;
+    }
+
+    const mutedNow = Boolean(me.isHostMuted);
+    if (mutedNow && !prevHostMutedRef.current) {
+      audio.playNotification();
+      setNoticeMsg('The Host has muted your microphone for the room.');
+    }
+    prevHostMutedRef.current = mutedNow;
+
+    if (snapshot.gameStatus === 'completed' && prevGameStatusRef.current !== 'completed') {
+      audio.playVictory();
+    }
+    prevGameStatusRef.current = snapshot.gameStatus ?? null;
+  }, [me, snapshot]);
 
   // Actions
   const persistSession = (roomCode: string, mId: string, name: string, rName: string) => {
@@ -588,6 +686,102 @@ export default function StationeryGame() {
     setMemberId(null);
     setMySecretRole(null);
     setErrorMsg(null);
+  };
+
+  const handleCloseRoom = async () => {
+    if (!snapshot || !memberId || !isHost) return;
+    setLoadingAction('close_room');
+    try {
+      await transport.closeRoom({ roomCode: snapshot.roomCode, actorMemberId: memberId });
+      setShowCloseRoomModal(false);
+      handleExitRoom();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to close room.');
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handleLeaveRoom = async () => {
+    if (!snapshot || !memberId) return;
+    setLoadingAction('leave_room');
+    try {
+      await transport.leaveRoom({ roomCode: snapshot.roomCode, memberId });
+      handleExitRoom();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to leave room.');
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handleTransferHost = async () => {
+    if (!snapshot || !memberId || !isHost || !transferTargetId) return;
+    setLoadingAction('transfer_host');
+    try {
+      await transport.transferHost({
+        roomCode: snapshot.roomCode,
+        actorMemberId: memberId,
+        targetMemberId: transferTargetId,
+      });
+      setShowTransferHostModal(false);
+      handleExitRoom();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to transfer host.');
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handleHostMuteToggle = async (targetMemberId: string, muted: boolean) => {
+    if (!snapshot || !memberId || !isHost) return;
+    try {
+      const updated = await transport.muteMember({
+        roomCode: snapshot.roomCode,
+        actorMemberId: memberId,
+        targetMemberId,
+        muted,
+      });
+      setSnapshot(updated);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update mute status.');
+    }
+  };
+
+  const handleConfirmKick = async () => {
+    if (!snapshot || !memberId || !isHost || !kickTarget || !kickReason.trim()) return;
+    setLoadingAction('kick_member');
+    try {
+      const updated = await transport.kickMember({
+        roomCode: snapshot.roomCode,
+        actorMemberId: memberId,
+        targetMemberId: kickTarget.id,
+        reason: kickReason.trim(),
+      });
+      setSnapshot(updated);
+      setKickTarget(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to kick player.');
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handlePlayAgain = async () => {
+    if (!snapshot || !memberId || !isHost) return;
+    setLoadingAction('play_again');
+    try {
+      const updated = await transport.playAgain({
+        roomCode: snapshot.roomCode,
+        actorMemberId: memberId,
+      });
+      setSnapshot(updated);
+      setMySecretRole(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to start new game.');
+    } finally {
+      setLoadingAction(null);
+    }
   };
 
   const handleCopyCode = () => {
@@ -771,13 +965,22 @@ export default function StationeryGame() {
         </div>
         <button
           type="button"
-          onClick={() => setSoundOn((s) => !s)}
+          onClick={() => setShowSoundModal(true)}
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 text-xs font-bold text-[#1F2D3D] shadow-sm hover:bg-[#F7F1E1] transition"
         >
-          {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5 text-[#B84A39]" />}
-          {soundOn ? 'Sound On' : 'Sound Off'}
+          <Sliders className="w-3.5 h-3.5" />
+          Sound Settings
         </button>
       </div>
+
+      {noticeMsg && (
+        <div className="mb-5 rounded-2xl bg-[#C9972C]/15 border border-[#C9972C]/45 px-4 py-3 text-xs font-bold text-[#1F2D3D] flex items-center justify-between gap-2">
+          <span>{noticeMsg}</span>
+          <button type="button" onClick={() => setNoticeMsg(null)} className="text-[#1F2D3D]/60 hover:text-[#1F2D3D]">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-auto">
         <div className="lg:col-span-6 text-center lg:text-left">
@@ -945,7 +1148,7 @@ export default function StationeryGame() {
                   {snapshot.roomCode}
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   onClick={handleCopyCode}
                   className="px-3 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-xs font-bold text-[#1F2D3D] flex items-center gap-1.5 hover:bg-[#EFE7D3] transition"
@@ -953,13 +1156,42 @@ export default function StationeryGame() {
                   {copiedCode ? <Check className="w-3.5 h-3.5 text-[#2F6F73]" /> : <Copy className="w-3.5 h-3.5" />}
                   {copiedCode ? 'Copied' : 'Invite'}
                 </button>
-                <button
-                  onClick={handleExitRoom}
-                  title="Exit Room"
-                  className="px-3 py-2 rounded-xl bg-[#B84A39]/10 text-xs font-bold text-[#B84A39] flex items-center gap-1 hover:bg-[#B84A39]/20 transition"
-                >
-                  <LogOut className="w-3.5 h-3.5" /> Exit
-                </button>
+                {isHost ? (
+                  <>
+                    {activeMembers.some((m) => m.id !== me.id) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const firstOther = activeMembers.find((m) => m.id !== me.id);
+                          setTransferTargetId(firstOther?.id ?? '');
+                          setShowTransferHostModal(true);
+                        }}
+                        title="Transfer Host & Leave"
+                        className="px-2.5 py-2 rounded-xl bg-[#2F6F73]/12 text-xs font-bold text-[#2F6F73] flex items-center gap-1 hover:bg-[#2F6F73]/20 transition"
+                      >
+                        <ArrowRightLeft className="w-3.5 h-3.5" /> Transfer
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowCloseRoomModal(true)}
+                      title="Close Room & Exit"
+                      className="px-3 py-2 rounded-xl bg-[#B84A39]/12 text-xs font-bold text-[#B84A39] flex items-center gap-1 hover:bg-[#B84A39]/20 transition"
+                    >
+                      <LogOut className="w-3.5 h-3.5" /> Close Room &amp; Exit
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={loadingAction === 'leave_room'}
+                    onClick={() => void handleLeaveRoom()}
+                    title="Leave Room"
+                    className="px-3 py-2 rounded-xl bg-[#B84A39]/10 text-xs font-bold text-[#B84A39] flex items-center gap-1 hover:bg-[#B84A39]/20 transition"
+                  >
+                    <LogOut className="w-3.5 h-3.5" /> Leave Room
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1137,13 +1369,39 @@ export default function StationeryGame() {
                       {getInitials(m.displayName)}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold text-[#1F2D3D] truncate">
-                        {m.displayName} {m.id === me.id ? '(You)' : ''}
+                      <div className="text-xs font-bold text-[#1F2D3D] truncate flex items-center gap-1">
+                        <span className="truncate">
+                          {m.displayName} {m.id === me.id ? '(You)' : ''}
+                        </span>
+                        {m.isHostMuted && <MicOff className="w-3 h-3 text-[#B84A39] shrink-0" />}
                       </div>
-                      <div className="flex items-center gap-1.5 mt-0.5">
+                      <div className="flex items-center justify-between gap-1 mt-0.5">
                         <span className={`text-[9px] font-bold ${m.isReady ? 'text-[#2F6F73]' : 'text-[#C9972C]'}`}>
                           {m.isReady ? 'READY' : 'WAITING'}
                         </span>
+                        {isHost && m.id !== me.id && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleHostMuteToggle(m.id, !m.isHostMuted)}
+                              title={m.isHostMuted ? 'Unmute Player' : 'Mute Player'}
+                              className="p-1 rounded bg-white border border-[#1F2D3D]/15 text-[#1F2D3D] hover:bg-[#F7F1E1]"
+                            >
+                              {m.isHostMuted ? <Mic className="w-2.5 h-2.5 text-emerald-700" /> : <MicOff className="w-2.5 h-2.5 text-[#B84A39]" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setKickTarget({ id: m.id, name: m.displayName });
+                                setKickReason('AFK / Inactive');
+                              }}
+                              title="Kick Player"
+                              className="p-1 rounded bg-white border border-[#B84A39]/25 text-[#B84A39] hover:bg-[#B84A39]/10"
+                            >
+                              <UserX className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1725,7 +1983,8 @@ export default function StationeryGame() {
     avatar: getInitials(m.displayName),
     isHost: m.id === snapshot?.hostMemberId,
     isMe: m.id === memberId,
-    mic: true,
+    mic: !m.isHostMuted,
+    isHostMuted: Boolean(m.isHostMuted),
   }));
 
   return (
@@ -1747,27 +2006,40 @@ export default function StationeryGame() {
                 {snapshot.roomCode}
               </span>
             )}
-            {currentRound && snapshot && (
+            {currentRound && snapshot && page !== 'victory' && (
               <span className="px-2.5 py-0.5 rounded-full bg-[#B84A39]/12 text-[#B84A39] text-xs font-extrabold">
                 C{currentRound.cycleNumber}/{snapshot.totalCycles} &bull; R{currentRound.roundNumber}/{snapshot.totalRounds}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <span className="px-2.5 py-1 rounded-full bg-[#1F2D3D]/10 text-[#1F2D3D] text-[11px] font-bold">
               {activeMembers.length}P
             </span>
             <button
-              onClick={() => setSoundOn((s) => !s)}
+              type="button"
+              onClick={() => setShowSoundModal(true)}
               className="p-2 rounded-full bg-[#F7F1E1] border border-[#1F2D3D]/15 text-[#1F2D3D] hover:bg-[#EFE7D3] transition"
-              title={soundOn ? 'Mute Sound' : 'Unmute Sound'}
+              title="Sound Settings"
+              aria-label="Sound Settings"
             >
-              {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#B84A39]" />}
+              <Sliders className="w-4 h-4" />
             </button>
           </div>
         </div>
       </header>
+
+      {noticeMsg && page !== 'home' && (
+        <div className="max-w-4xl mx-auto w-full px-4 pt-3">
+          <div className="rounded-xl bg-[#C9972C]/15 border border-[#C9972C]/45 px-4 py-2 text-xs font-bold text-[#1F2D3D] flex items-center justify-between gap-2">
+            <span>{noticeMsg}</span>
+            <button type="button" onClick={() => setNoticeMsg(null)}>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 flex flex-col w-full pb-20">
         {page === 'home' && renderHome()}
@@ -1777,6 +2049,17 @@ export default function StationeryGame() {
         {page === 'popup' && renderPopup()}
         {page === 'reveal' && renderReveal()}
         {page === 'ledger' && renderLedger()}
+        {page === 'victory' && snapshot && me && (
+          <VictoryScreen
+            snapshot={snapshot}
+            currentMemberId={me.id}
+            isHost={isHost}
+            loadingAction={loadingAction}
+            onPlayAgain={() => void handlePlayAgain()}
+            onStopAndExitHost={() => setShowCloseRoomModal(true)}
+            onLeavePlayer={() => void handleLeaveRoom()}
+          />
+        )}
       </main>
 
       {page !== 'home' && snapshot && me && (
@@ -1786,7 +2069,211 @@ export default function StationeryGame() {
           currentMemberId={me.id}
           currentMemberName={me.displayName}
           currentMemberAvatar={getInitials(me.displayName)}
+          isHost={isHost}
+          isHostMuted={Boolean(me.isHostMuted)}
+          voiceVolume={soundSettings.voiceVolume}
+          onHostMuteToggle={(targetId, muted) => void handleHostMuteToggle(targetId, muted)}
+          onHostKickClick={(targetId, name) => {
+            setKickTarget({ id: targetId, name });
+            setKickReason('AFK / Inactive');
+          }}
         />
+      )}
+
+      {/* Independent Sound Settings Modal */}
+      {showSoundModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[#FFFDF7] rounded-3xl border-2 border-[#1F2D3D]/20 p-5 shadow-2xl space-y-4 animate-page">
+            <div className="flex items-center justify-between border-b border-[#1F2D3D]/15 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Volume2 className="w-4 h-4 text-[#2F6F73]" />
+                <h3 className="font-bold text-sm text-[#1F2D3D]">Sound Settings</h3>
+              </div>
+              <button type="button" onClick={() => setShowSoundModal(false)}>
+                <X className="w-4 h-4 text-[#1F2D3D]" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <div className="flex justify-between font-bold text-[#1F2D3D] mb-1">
+                  <span>Voice Volume</span>
+                  <span>{soundSettings.voiceVolume}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={soundSettings.voiceVolume}
+                  onChange={(e) =>
+                    setSoundSettings((prev) => ({ ...prev, voiceVolume: Number(e.target.value) }))
+                  }
+                  className="w-full accent-[#2F6F73]"
+                />
+              </div>
+
+              <label className="flex items-center justify-between py-1 font-bold text-[#1F2D3D] cursor-pointer">
+                <span>Game Sound Effects</span>
+                <input
+                  type="checkbox"
+                  checked={soundSettings.gameSfx}
+                  onChange={(e) =>
+                    setSoundSettings((prev) => ({ ...prev, gameSfx: e.target.checked }))
+                  }
+                  className="accent-[#2F6F73] w-4 h-4"
+                />
+              </label>
+
+              <label className="flex items-center justify-between py-1 font-bold text-[#1F2D3D] cursor-pointer">
+                <span>Paper Sounds</span>
+                <input
+                  type="checkbox"
+                  checked={soundSettings.paperSounds}
+                  onChange={(e) =>
+                    setSoundSettings((prev) => ({ ...prev, paperSounds: e.target.checked }))
+                  }
+                  className="accent-[#2F6F73] w-4 h-4"
+                />
+              </label>
+
+              <label className="flex items-center justify-between py-1 font-bold text-[#1F2D3D] cursor-pointer">
+                <span>Notification Sounds</span>
+                <input
+                  type="checkbox"
+                  checked={soundSettings.notificationSounds}
+                  onChange={(e) =>
+                    setSoundSettings((prev) => ({ ...prev, notificationSounds: e.target.checked }))
+                  }
+                  className="accent-[#2F6F73] w-4 h-4"
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Close Room & Exit Confirmation Modal */}
+      {showCloseRoomModal && (
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[#FFFDF7] rounded-3xl border-2 border-[#B84A39]/40 p-5 shadow-2xl space-y-4 animate-page">
+            <h3 className="font-bold text-base text-[#B84A39]">Close Room &amp; Exit?</h3>
+            <p className="text-xs text-[#1F2D3D]/75 leading-relaxed">
+              This will permanently close the room, disconnect voice chat, and remove all players to the Home page. Nobody will be able to rejoin this room.
+            </p>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setShowCloseRoomModal(false)}
+                className="px-4 py-2 rounded-xl bg-[#F7F1E1] text-xs font-bold text-[#1F2D3D]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={loadingAction === 'close_room'}
+                onClick={() => void handleCloseRoom()}
+                className="px-4 py-2 rounded-xl bg-[#B84A39] text-white text-xs font-extrabold disabled:opacity-50"
+              >
+                {loadingAction === 'close_room' ? 'Closing...' : 'Confirm Close Room'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Transfer Host & Leave Modal */}
+      {showTransferHostModal && (
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[#FFFDF7] rounded-3xl border-2 border-[#2F6F73]/40 p-5 shadow-2xl space-y-4 animate-page">
+            <h3 className="font-bold text-base text-[#1F2D3D]">Transfer Host &amp; Leave</h3>
+            <p className="text-xs text-[#1F2D3D]/70">
+              Select a player to receive Host privileges. The room will stay open for everyone else.
+            </p>
+            <select
+              value={transferTargetId}
+              onChange={(e) => setTransferTargetId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/20 text-xs font-bold text-[#1F2D3D]"
+            >
+              {activeMembers
+                .filter((m) => m.id !== me?.id)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.displayName}
+                  </option>
+                ))}
+            </select>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setShowTransferHostModal(false)}
+                className="px-4 py-2 rounded-xl bg-[#F7F1E1] text-xs font-bold text-[#1F2D3D]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!transferTargetId || loadingAction === 'transfer_host'}
+                onClick={() => void handleTransferHost()}
+                className="px-4 py-2 rounded-xl bg-[#2F6F73] text-white text-xs font-extrabold disabled:opacity-50"
+              >
+                {loadingAction === 'transfer_host' ? 'Transferring...' : 'Transfer & Leave'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Kick Player with Reason Modal */}
+      {kickTarget && (
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[#FFFDF7] rounded-3xl border-2 border-[#B84A39]/40 p-5 shadow-2xl space-y-3.5 animate-page">
+            <h3 className="font-bold text-base text-[#B84A39]">Kick {kickTarget.name}?</h3>
+            <p className="text-xs text-[#1F2D3D]/70">
+              Provide a reason. Their previously earned scores and history will be preserved.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {['AFK / Inactive', 'Disruptive behavior', 'Wrong room', 'Requested by player'].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setKickReason(preset)}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                    kickReason === preset
+                      ? 'bg-[#1F2D3D] text-white border-[#1F2D3D]'
+                      : 'bg-[#F7F1E1] text-[#1F2D3D] border-[#1F2D3D]/15'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={kickReason}
+              onChange={(e) => setKickReason(e.target.value)}
+              placeholder="Custom reason..."
+              maxLength={120}
+              className="w-full px-3 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/20 text-xs text-[#1F2D3D]"
+            />
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setKickTarget(null)}
+                className="px-4 py-2 rounded-xl bg-[#F7F1E1] text-xs font-bold text-[#1F2D3D]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!kickReason.trim() || loadingAction === 'kick_member'}
+                onClick={() => void handleConfirmKick()}
+                className="px-4 py-2 rounded-xl bg-[#B84A39] text-white text-xs font-extrabold disabled:opacity-50"
+              >
+                {loadingAction === 'kick_member' ? 'Removing...' : 'Confirm Kick'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

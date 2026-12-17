@@ -64,6 +64,7 @@ export interface RoomMember {
   graceExpiresAt: string | null;
   removedAt: string | null;
   removalReason: string | null;
+  isHostMuted?: boolean;
   avatarUrl?: string | null;
 }
 

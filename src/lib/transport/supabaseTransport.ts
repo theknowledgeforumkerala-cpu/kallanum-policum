@@ -102,4 +102,28 @@ export class SupabaseTransport implements GameTransport {
   advanceRound(input: { roomCode: string; actorMemberId: string }) {
     return invokeFunction<RoomSnapshot>('advance-round', input);
   }
+
+  muteMember(input: { roomCode: string; actorMemberId: string; targetMemberId: string; muted: boolean }) {
+    return invokeFunction<RoomSnapshot>('room-manage', { action: 'mute_member', ...input });
+  }
+
+  kickMember(input: { roomCode: string; actorMemberId: string; targetMemberId: string; reason: string }) {
+    return invokeFunction<RoomSnapshot>('room-manage', { action: 'kick_member', ...input });
+  }
+
+  closeRoom(input: { roomCode: string; actorMemberId: string }) {
+    return invokeFunction<RoomSnapshot>('room-manage', { action: 'close_room', ...input });
+  }
+
+  leaveRoom(input: { roomCode: string; memberId: string }) {
+    return invokeFunction<RoomSnapshot>('room-manage', { action: 'leave_room', ...input });
+  }
+
+  transferHost(input: { roomCode: string; actorMemberId: string; targetMemberId: string }) {
+    return invokeFunction<RoomSnapshot>('room-manage', { action: 'transfer_host', ...input });
+  }
+
+  playAgain(input: { roomCode: string; actorMemberId: string }) {
+    return invokeFunction<RoomSnapshot>('game-control', { action: 'play_again', ...input });
+  }
 }
