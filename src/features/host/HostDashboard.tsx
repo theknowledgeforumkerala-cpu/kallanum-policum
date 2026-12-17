@@ -103,11 +103,13 @@ export function HostDashboard({
   };
 
   return (
-    <section className="rounded-2xl border border-[#C6922C]/40 bg-[#2B1B12]/85 backdrop-blur-md p-5 space-y-4 text-[#F6EFE2] shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C6922C]/25 pb-3">
+    <section className="ruled-paper rounded-2xl border border-[#E5DAC2] p-5 pl-11 space-y-4 text-[#1E3A8A]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E3A8A]/15 pb-3">
         <div className="flex items-center gap-2">
-          <Settings2 className="w-5 h-5 text-[#F3C86A]" />
-          <h2 className="text-lg font-bold text-[#F6EFE2]">Host Dashboard</h2>
+          <Settings2 className="w-5 h-5 text-[#B91C1C]" />
+          <h2 className="text-lg font-bold text-[#1E3A8A]" style={{ fontFamily: 'var(--font-display)' }}>
+            Host Dashboard
+          </h2>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -115,8 +117,8 @@ export function HostDashboard({
             onClick={() => setActiveTab('characters')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
               activeTab === 'characters'
-                ? 'bg-gradient-to-b from-[#F3C86A] to-[#C6922C] text-[#2B1B12]'
-                : 'bg-[#1B100A] border border-[#C6922C]/35 text-[#EDE0C8]'
+                ? 'bg-[#1E3A8A] text-white'
+                : 'bg-[#FAF5E8] border border-[#1E3A8A]/25 text-[#1E3A8A]'
             }`}
           >
             Characters ({roles.length}/{activePlayerCount})
@@ -126,8 +128,8 @@ export function HostDashboard({
             onClick={() => setActiveTab('settings')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
               activeTab === 'settings'
-                ? 'bg-gradient-to-b from-[#F3C86A] to-[#C6922C] text-[#2B1B12]'
-                : 'bg-[#1B100A] border border-[#C6922C]/35 text-[#EDE0C8]'
+                ? 'bg-[#1E3A8A] text-white'
+                : 'bg-[#FAF5E8] border border-[#1E3A8A]/25 text-[#1E3A8A]'
             }`}
           >
             Settings & Timers
@@ -137,7 +139,6 @@ export function HostDashboard({
 
       {activeTab === 'characters' ? (
         <>
-          {/* Quick Add Categories */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap gap-2">
               {(
@@ -153,8 +154,8 @@ export function HostDashboard({
                   onClick={() => setActiveCategory(cat)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
                     activeCategory === cat
-                      ? 'bg-gradient-to-b from-[#F3C86A] to-[#C6922C] text-[#2B1B12] shadow'
-                      : 'bg-[#1B100A]/75 text-[#EDE0C8] border border-[#C6922C]/30 hover:border-[#F3C86A]/60'
+                      ? 'marigold-button'
+                      : 'bg-[#FAF5E8] text-[#1E3A8A] border border-[#E5DAC2]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -172,9 +173,9 @@ export function HostDashboard({
                     type="button"
                     disabled={alreadyAdded || isLocked}
                     onClick={() => addRole(preset.nameMl, preset.defaultPoints)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#1B100A]/70 border border-[#C6922C]/35 text-[#F6EFE2] hover:border-[#F3C86A] disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#FAF5E8] border border-[#1E3A8A]/25 text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-white disabled:opacity-40"
                   >
-                    <Plus className="w-3.5 h-3.5 text-[#F3C86A]" />
+                    <Plus className="w-3.5 h-3.5" />
                     {preset.nameMl} ({preset.defaultPoints})
                   </button>
                 );
@@ -182,9 +183,8 @@ export function HostDashboard({
             </div>
           </div>
 
-          {/* Manglish to Malayalam Custom Role */}
-          <div className="rounded-xl bg-[#1B100A]/65 p-3.5 border border-[#C6922C]/30 space-y-2">
-            <label className="block text-xs font-semibold text-[#F3C86A]">
+          <div className="rounded-xl bg-[#FAF5E8] p-3.5 border border-[#E5DAC2] space-y-2">
+            <label className="block text-xs font-bold text-[#1E3A8A]">
               Add Custom Character (Manglish → Malayalam)
             </label>
             <div className="flex flex-wrap gap-2">
@@ -194,7 +194,7 @@ export function HostDashboard({
                 disabled={isLocked}
                 onChange={(e) => setCustomInput(e.target.value)}
                 placeholder="e.g. Raja, Manthri, Sainikan..."
-                className="flex-1 min-w-[180px] rounded-lg border border-[#C6922C]/30 bg-[#2B1B12]/90 px-3 py-1.5 text-sm text-[#F6EFE2] placeholder:text-[#EDE0C8]/40"
+                className="flex-1 min-w-[180px] rounded-lg border border-[#1E3A8A]/25 bg-white px-3 py-1.5 text-sm text-[#1E3A8A]"
               />
               <input
                 type="number"
@@ -203,7 +203,7 @@ export function HostDashboard({
                 disabled={isLocked}
                 value={customPoints}
                 onChange={(e) => setCustomPoints(Number(e.target.value))}
-                className="w-24 rounded-lg border border-[#C6922C]/30 bg-[#2B1B12]/90 px-2.5 py-1.5 text-sm text-[#F6EFE2]"
+                className="w-24 rounded-lg border border-[#1E3A8A]/25 bg-white px-2.5 py-1.5 text-sm text-[#1E3A8A]"
                 aria-label="Character Points"
               />
               <button
@@ -213,7 +213,7 @@ export function HostDashboard({
                   addRole(convertedName, customPoints);
                   setCustomInput('');
                 }}
-                className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-b from-[#F3C86A] to-[#C6922C] px-3.5 py-1.5 text-sm font-bold text-[#2B1B12] hover:brightness-105 disabled:opacity-40"
+                className="marigold-button inline-flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-sm font-bold disabled:opacity-40"
               >
                 <Sparkles className="w-4 h-4" />
                 Add ({convertedName || '...'})
@@ -230,7 +230,7 @@ export function HostDashboard({
                       addRole(s, customPoints);
                       setCustomInput('');
                     }}
-                    className="text-xs px-2.5 py-0.5 rounded bg-[#2B1B12] border border-[#C6922C]/35 text-[#F6EFE2] hover:border-[#F3C86A]"
+                    className="text-xs px-2.5 py-0.5 rounded bg-white border border-[#1E3A8A]/25 text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-white"
                   >
                     {s}
                   </button>
@@ -239,25 +239,24 @@ export function HostDashboard({
             )}
           </div>
 
-          {/* Selected Active Roles */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {roles.map((r) => (
               <div
                 key={r.id}
-                className="flex items-center justify-between rounded-xl bg-[#1B100A]/70 px-3.5 py-2.5 border border-[#C6922C]/30"
+                className="flex items-center justify-between rounded-xl bg-[#FAF5E8] px-3.5 py-2.5 border border-[#E5DAC2]"
               >
                 <div className="flex items-center gap-2">
-                  {(r.isPolice || r.isThief) && <Shield className="w-4 h-4 text-[#F3C86A]" />}
-                  <span className="font-semibold text-sm text-[#F6EFE2]">{r.nameMl}</span>
+                  {(r.isPolice || r.isThief) && <Shield className="w-4 h-4 text-[#B91C1C]" />}
+                  <span className="font-bold text-sm text-[#1E3A8A]">{r.nameMl}</span>
                   {(r.isPolice || r.isThief) && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#C6922C]/20 text-[#F3C86A]">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#B91C1C]/10 text-[#B91C1C] font-semibold">
                       Mandatory
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
                   {r.isPolice || r.isThief ? (
-                    <span className="text-xs font-semibold text-[#EDE0C8]/75">±100</span>
+                    <span className="text-xs font-semibold text-[#3B5998]">±100</span>
                   ) : (
                     <input
                       type="number"
@@ -266,7 +265,7 @@ export function HostDashboard({
                       disabled={isLocked}
                       value={r.points}
                       onChange={(e) => updatePoints(r.id, Number(e.target.value))}
-                      className="w-20 rounded border border-[#C6922C]/35 bg-[#2B1B12] px-2 py-0.5 text-xs text-right text-[#F6EFE2]"
+                      className="w-20 rounded border border-[#1E3A8A]/25 bg-white px-2 py-0.5 text-xs text-right text-[#1E3A8A]"
                     />
                   )}
                   {!r.isPolice && !r.isThief && (
@@ -274,7 +273,7 @@ export function HostDashboard({
                       type="button"
                       disabled={isLocked}
                       onClick={() => removeRole(r.id)}
-                      className="text-rose-400 hover:opacity-75 disabled:opacity-30"
+                      className="text-[#B91C1C] hover:opacity-75 disabled:opacity-30"
                       aria-label={`Remove ${r.nameMl}`}
                     >
                       <Trash2 className="w-4 h-4" />
@@ -286,10 +285,9 @@ export function HostDashboard({
           </div>
         </>
       ) : (
-        /* Settings & Timers Tab */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-1">
-          <label className="text-xs space-y-1.5 rounded-xl bg-[#1B100A]/65 p-3 border border-[#C6922C]/25">
-            <span className="font-semibold text-[#F3C86A] block">Round Cycles</span>
+          <label className="text-xs space-y-1.5 rounded-xl bg-[#FAF5E8] p-3 border border-[#E5DAC2]">
+            <span className="font-bold text-[#1E3A8A] block">Round Cycles</span>
             <input
               type="number"
               min={1}
@@ -297,11 +295,11 @@ export function HostDashboard({
               disabled={isLocked}
               value={totalCycles}
               onChange={(e) => setTotalCycles(Math.max(1, Number(e.target.value)))}
-              className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12] px-2.5 py-1.5 text-sm text-[#F6EFE2]"
+              className="w-full rounded-lg border border-[#1E3A8A]/25 bg-white px-2.5 py-1.5 text-sm text-[#1E3A8A]"
             />
           </label>
-          <label className="text-xs space-y-1.5 rounded-xl bg-[#1B100A]/65 p-3 border border-[#C6922C]/25">
-            <span className="font-semibold text-[#F3C86A] block">Police Guess Timer (sec)</span>
+          <label className="text-xs space-y-1.5 rounded-xl bg-[#FAF5E8] p-3 border border-[#E5DAC2]">
+            <span className="font-bold text-[#1E3A8A] block">Police Guess Timer (sec)</span>
             <input
               type="number"
               min={10}
@@ -311,11 +309,11 @@ export function HostDashboard({
               onChange={(e) =>
                 setSettings((s) => ({ ...s, policeGuessTimerSec: Number(e.target.value) }))
               }
-              className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12] px-2.5 py-1.5 text-sm text-[#F6EFE2]"
+              className="w-full rounded-lg border border-[#1E3A8A]/25 bg-white px-2.5 py-1.5 text-sm text-[#1E3A8A]"
             />
           </label>
-          <label className="text-xs space-y-1.5 rounded-xl bg-[#1B100A]/65 p-3 border border-[#C6922C]/25">
-            <span className="font-semibold text-[#F3C86A] block">Reveal Timer (sec)</span>
+          <label className="text-xs space-y-1.5 rounded-xl bg-[#FAF5E8] p-3 border border-[#E5DAC2]">
+            <span className="font-bold text-[#1E3A8A] block">Reveal Timer (sec)</span>
             <input
               type="number"
               min={10}
@@ -325,11 +323,11 @@ export function HostDashboard({
               onChange={(e) =>
                 setSettings((s) => ({ ...s, revealTimerSec: Number(e.target.value) }))
               }
-              className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12] px-2.5 py-1.5 text-sm text-[#F6EFE2]"
+              className="w-full rounded-lg border border-[#1E3A8A]/25 bg-white px-2.5 py-1.5 text-sm text-[#1E3A8A]"
             />
           </label>
-          <label className="text-xs space-y-1.5 rounded-xl bg-[#1B100A]/65 p-3 border border-[#C6922C]/25">
-            <span className="font-semibold text-[#F3C86A] block">Discussion Timer (sec)</span>
+          <label className="text-xs space-y-1.5 rounded-xl bg-[#FAF5E8] p-3 border border-[#E5DAC2]">
+            <span className="font-bold text-[#1E3A8A] block">Discussion Timer (sec)</span>
             <input
               type="number"
               min={0}
@@ -339,11 +337,11 @@ export function HostDashboard({
               onChange={(e) =>
                 setSettings((s) => ({ ...s, discussionTimerSec: Number(e.target.value) }))
               }
-              className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12] px-2.5 py-1.5 text-sm text-[#F6EFE2]"
+              className="w-full rounded-lg border border-[#1E3A8A]/25 bg-white px-2.5 py-1.5 text-sm text-[#1E3A8A]"
             />
           </label>
-          <label className="text-xs space-y-1.5 rounded-xl bg-[#1B100A]/65 p-3 border border-[#C6922C]/25">
-            <span className="font-semibold text-[#F3C86A] block">Reconnect Grace (sec)</span>
+          <label className="text-xs space-y-1.5 rounded-xl bg-[#FAF5E8] p-3 border border-[#E5DAC2]">
+            <span className="font-bold text-[#1E3A8A] block">Reconnect Grace (sec)</span>
             <input
               type="number"
               min={15}
@@ -353,10 +351,10 @@ export function HostDashboard({
               onChange={(e) =>
                 setSettings((s) => ({ ...s, reconnectGraceSec: Number(e.target.value) }))
               }
-              className="w-full rounded-lg border border-[#C6922C]/30 bg-[#2B1B12] px-2.5 py-1.5 text-sm text-[#F6EFE2]"
+              className="w-full rounded-lg border border-[#1E3A8A]/25 bg-white px-2.5 py-1.5 text-sm text-[#1E3A8A]"
             />
           </label>
-          <label className="flex items-center gap-2.5 text-xs rounded-xl bg-[#1B100A]/65 p-3 border border-[#C6922C]/25 cursor-pointer">
+          <label className="flex items-center gap-2.5 text-xs rounded-xl bg-[#FAF5E8] p-3 border border-[#E5DAC2] cursor-pointer">
             <input
               type="checkbox"
               disabled={isLocked}
@@ -364,22 +362,22 @@ export function HostDashboard({
               onChange={(e) =>
                 setSettings((s) => ({ ...s, autoReveal: e.target.checked }))
               }
-              className="accent-[#C6922C]"
+              className="accent-[#1E3A8A]"
             />
-            <span className="font-semibold text-[#F6EFE2]">Auto-Reveal on Timer Expiry</span>
+            <span className="font-bold text-[#1E3A8A]">Auto-Reveal on Timer Expiry</span>
           </label>
         </div>
       )}
 
       {!roleValidation.ok && (
-        <p className="text-xs font-medium text-rose-400">{roleValidation.error}</p>
+        <p className="text-xs font-semibold text-[#B91C1C]">{roleValidation.error}</p>
       )}
 
       <button
         type="button"
         disabled={!roleValidation.ok || isLocked}
         onClick={() => onSaveConfig({ roles, totalCycles, settings })}
-        className="w-full rounded-xl bg-gradient-to-b from-[#4A2E1B] to-[#341E10] border border-[#C6922C]/60 py-2.5 text-sm font-bold text-[#F6EFE2] hover:brightness-110 disabled:opacity-40"
+        className="ink-button w-full rounded-xl py-2.5 text-sm font-bold disabled:opacity-40"
       >
         Save Game Configuration
       </button>

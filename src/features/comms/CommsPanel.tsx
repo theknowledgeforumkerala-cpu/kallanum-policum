@@ -21,9 +21,9 @@ export function CommsPanel({ members, currentMemberId, onReconnect }: CommsPanel
   const emptySlots = Math.max(0, 6 - members.length);
 
   return (
-    <section className="rounded-2xl border border-[#C6922C]/35 bg-[#2B1B12]/80 backdrop-blur-md p-4 space-y-3 text-[#F6EFE2] shadow-xl">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C6922C]/20 pb-2.5">
-        <span className="text-sm font-semibold text-[#F6EFE2]">
+    <section className="ruled-paper rounded-2xl border border-[#E5DAC2] p-4 pl-11 space-y-3 text-[#1E3A8A]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E3A8A]/15 pb-2.5">
+        <span className="text-sm font-bold text-[#1E3A8A]">
           {isVideoAllowed ? ML.comms.videoVoiceMode : ML.comms.voiceOnlyMode}
         </span>
 
@@ -31,10 +31,10 @@ export function CommsPanel({ members, currentMemberId, onReconnect }: CommsPanel
           <button
             type="button"
             onClick={() => setMicOn((v) => !v)}
-            className={`p-2 rounded-lg border text-xs font-semibold transition ${
+            className={`p-2 rounded-lg border text-xs font-semibold ${
               micOn
-                ? 'bg-[#1B100A]/80 border-[#C6922C]/40 text-[#F6EFE2] hover:border-[#F3C86A]'
-                : 'bg-[#9B2226] border-[#9B2226] text-white'
+                ? 'bg-[#FFFDF7] border-[#1E3A8A]/30 text-[#1E3A8A] hover:bg-[#FAF5E8]'
+                : 'bg-[#B91C1C] border-[#B91C1C] text-white'
             }`}
             aria-label="Toggle Microphone"
           >
@@ -45,10 +45,10 @@ export function CommsPanel({ members, currentMemberId, onReconnect }: CommsPanel
             <button
               type="button"
               onClick={() => setCamOn((v) => !v)}
-              className={`p-2 rounded-lg border text-xs font-semibold transition ${
+              className={`p-2 rounded-lg border text-xs font-semibold ${
                 camOn
-                  ? 'bg-[#1B100A]/80 border-[#C6922C]/40 text-[#F6EFE2] hover:border-[#F3C86A]'
-                  : 'bg-[#9B2226] border-[#9B2226] text-white'
+                  ? 'bg-[#FFFDF7] border-[#1E3A8A]/30 text-[#1E3A8A] hover:bg-[#FAF5E8]'
+                  : 'bg-[#B91C1C] border-[#B91C1C] text-white'
               }`}
               aria-label="Toggle Camera"
             >
@@ -59,10 +59,10 @@ export function CommsPanel({ members, currentMemberId, onReconnect }: CommsPanel
           <button
             type="button"
             onClick={() => setSpeakerOn((v) => !v)}
-            className={`p-2 rounded-lg border text-xs font-semibold transition ${
+            className={`p-2 rounded-lg border text-xs font-semibold ${
               speakerOn
-                ? 'bg-[#1B100A]/80 border-[#C6922C]/40 text-[#F6EFE2] hover:border-[#F3C86A]'
-                : 'bg-[#6E472B]/40 border-[#6E472B] text-[#EDE0C8]/60'
+                ? 'bg-[#FFFDF7] border-[#1E3A8A]/30 text-[#1E3A8A] hover:bg-[#FAF5E8]'
+                : 'bg-[#E5DAC2] border-[#E5DAC2] text-[#3B5998]'
             }`}
             aria-label="Toggle Speaker"
           >
@@ -72,16 +72,16 @@ export function CommsPanel({ members, currentMemberId, onReconnect }: CommsPanel
           <button
             type="button"
             onClick={onReconnect}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#C6922C]/45 bg-[#1B100A]/80 px-3 py-1.5 text-xs font-semibold text-[#F6EFE2] hover:border-[#F3C86A]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E3A8A]/30 bg-[#FFFDF7] px-3 py-1.5 text-xs font-bold text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-white"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-[#F3C86A]" />
+            <RefreshCw className="w-3.5 h-3.5" />
             Reconnect
           </button>
         </div>
       </div>
 
       {!isVideoAllowed && (
-        <p className="rounded-lg bg-[#C6922C]/20 border border-[#C6922C]/40 px-3 py-1.5 text-xs font-semibold text-[#F3C86A]">
+        <p className="rounded-lg bg-[#FEF08A] border border-[#CA8A04]/40 px-3 py-1.5 text-xs font-bold text-[#172554]">
           {ML.comms.switchedToVoiceOnly}
         </p>
       )}
@@ -90,23 +90,23 @@ export function CommsPanel({ members, currentMemberId, onReconnect }: CommsPanel
         {members.map((m) => (
           <div
             key={m.id}
-            className={`rounded-xl border p-2.5 flex flex-col justify-between min-h-[82px] ${
+            className={`rounded-xl border p-2.5 flex flex-col justify-between min-h-[78px] ${
               m.id === currentMemberId
-                ? 'border-[#F3C86A] bg-[#1B100A]/85 shadow-[0_0_12px_rgba(243,200,106,0.2)]'
-                : 'border-[#C6922C]/30 bg-[#1B100A]/60'
+                ? 'border-2 border-[#1E3A8A] bg-[#FAF5E8] shadow-sm'
+                : 'border-[#E5DAC2] bg-[#FFFDF7]'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#F6EFE2] truncate">
+              <span className="text-xs font-bold text-[#1E3A8A] truncate">
                 {m.displayName} {m.role === 'host' ? '👑' : ''}
               </span>
-              <span className="text-[10px] text-[#F3C86A]">
+              <span className="text-[10px]">
                 {isVideoAllowed ? '🎥' : '🎙️'}
               </span>
             </div>
-            <div className="flex items-center justify-between text-[10px] text-[#EDE0C8]/70 pt-2">
-              <span>{m.role === 'host' ? 'Host' : 'Player'} • Turn #{m.turnOrder + 1}</span>
-              <span className={m.isReady ? 'text-emerald-400 font-semibold' : 'text-[#F3C86A]'}>
+            <div className="flex items-center justify-between text-[10px] text-[#3B5998] pt-2">
+              <span>{m.role === 'host' ? 'Host' : 'Player'} • #{m.turnOrder + 1}</span>
+              <span className={m.isReady ? 'text-emerald-700 font-bold' : 'text-[#B91C1C]'}>
                 {m.isReady ? 'Ready' : 'Waiting'}
               </span>
             </div>
@@ -116,7 +116,7 @@ export function CommsPanel({ members, currentMemberId, onReconnect }: CommsPanel
         {Array.from({ length: emptySlots }).map((_, idx) => (
           <div
             key={`empty-${idx}`}
-            className="rounded-xl border border-dashed border-[#C6922C]/25 bg-[#1B100A]/30 min-h-[82px] flex items-center justify-center text-[#EDE0C8]/30"
+            className="rounded-xl border border-dashed border-[#1E3A8A]/20 bg-[#FAF5E8]/50 min-h-[78px] flex items-center justify-center text-[#1E3A8A]/25"
           >
             <UserPlus className="w-5 h-5" />
           </div>

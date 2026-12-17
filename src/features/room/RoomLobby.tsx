@@ -31,13 +31,12 @@ export function RoomLobby({
         nowMs={nowMs}
       />
 
-      {/* 8-Second Countdown & 4-Second Irreversible Lock Banner */}
       {isCountingDown && (
         <div
-          className={`rounded-2xl p-4 border-2 text-center backdrop-blur-md ${
+          className={`rounded-2xl p-4 border-2 text-center shadow-md ${
             evalCountdown.isJoinLocked
-              ? 'border-[#9B2226] bg-[#9B2226]/25 text-[#F6EFE2]'
-              : 'border-[#F3C86A] bg-[#2B1B12]/85 text-[#F3C86A]'
+              ? 'border-[#B91C1C] bg-[#FEE2E2] text-[#B91C1C]'
+              : 'border-[#CA8A04] bg-[#FEF9C3] text-[#172554]'
           }`}
         >
           <div className="flex items-center justify-center gap-2 font-bold text-base sm:text-lg">
@@ -55,14 +54,13 @@ export function RoomLobby({
         </div>
       )}
 
-      {/* Centered START / NOT READY Action */}
       {me && (
         <div className="flex justify-center py-1">
           {!me.isReady ? (
             <button
               type="button"
               onClick={() => onToggleReady(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#F6EFE2]/60 bg-gradient-to-b from-[#F3C86A] to-[#C6922C] px-10 py-3 text-base font-bold text-[#2B1B12] shadow-[0_0_24px_rgba(198,146,44,0.5)] hover:brightness-105 transition"
+              className="marigold-button inline-flex items-center gap-2 rounded-2xl px-10 py-3.5 text-base font-bold hover:brightness-105"
             >
               <Play className="w-5 h-5" />
               {ML.lobby.startConfirm}
@@ -72,7 +70,7 @@ export function RoomLobby({
               type="button"
               disabled={!evalCountdown.canCancelReady}
               onClick={() => onToggleReady(false)}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#F6EFE2]/40 bg-[#9B2226] px-10 py-3 text-base font-bold text-[#F6EFE2] shadow hover:bg-[#9B2226]/90 disabled:opacity-40 transition"
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#B91C1C] px-10 py-3.5 text-base font-bold text-white shadow hover:brightness-110 disabled:opacity-40"
             >
               <XCircle className="w-5 h-5" />
               {evalCountdown.canCancelReady ? ML.lobby.cancelReady : 'Locked'}

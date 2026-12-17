@@ -26,19 +26,18 @@ export function FamilyHistory({
   const sortedBoard = Object.values(leaderboard).sort((a, b) => b.totalPoints - a.totalPoints);
 
   return (
-    <section className="rounded-2xl border-2 border-[#C6922C]/40 bg-[#EDE0C8]/75 p-5 space-y-5">
-      <div className="flex items-center gap-2 border-b border-[#6E472B]/20 pb-3">
-        <Trophy className="w-5 h-5 text-[#C6922C]" />
-        <h3 className="text-lg font-bold text-[#2B1B12]">
+    <section className="ruled-paper rounded-2xl border border-[#E5DAC2] p-5 pl-11 space-y-5 text-[#1E3A8A]">
+      <div className="flex items-center gap-2 border-b border-[#1E3A8A]/15 pb-3">
+        <Trophy className="w-5 h-5 text-[#CA8A04]" />
+        <h3 className="text-lg font-bold text-[#1E3A8A]" style={{ fontFamily: 'var(--font-display)' }}>
           {roomName} — Family Leaderboard & History
         </h3>
       </div>
 
-      {/* Lifetime Leaderboard */}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs sm:text-sm">
           <thead>
-            <tr className="border-b border-[#6E472B]/20 text-[#6E472B]">
+            <tr className="border-b border-[#1E3A8A]/20 text-[#3B5998]">
               <th className="py-2">Player</th>
               <th className="py-2">Wins</th>
               <th className="py-2">Total Score</th>
@@ -47,7 +46,7 @@ export function FamilyHistory({
               <th className="py-2">Best Streak</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#6E472B]/15">
+          <tbody className="divide-y divide-[#1E3A8A]/15">
             {sortedBoard.map((entry) => {
               const member = memberById.get(entry.memberId);
               const policePct =
@@ -56,7 +55,7 @@ export function FamilyHistory({
                   : 0;
               return (
                 <tr key={entry.memberId}>
-                  <td className="py-2 font-semibold text-[#2B1B12]">
+                  <td className="py-2 font-bold text-[#1E3A8A]">
                     {member ? formatScoreboardPlayerName(member) : entry.memberId}
                   </td>
                   <td className="py-2">{entry.wins}</td>
@@ -71,10 +70,9 @@ export function FamilyHistory({
         </table>
       </div>
 
-      {/* Daily History */}
       {recentGames.length > 0 && (
         <div className="space-y-2 pt-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-[#6E472B]">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-[#3B5998]">
             <History className="w-4 h-4" />
             <span>Recent Games (Daily History)</span>
           </div>
@@ -82,11 +80,11 @@ export function FamilyHistory({
             {recentGames.map((g) => (
               <div
                 key={g.id}
-                className="rounded-xl bg-[#F6EFE2] px-3 py-2 border border-[#6E472B]/20 flex items-center justify-between text-xs"
+                className="rounded-xl bg-[#FAF5E8] px-3 py-2 border border-[#E5DAC2] flex items-center justify-between text-xs"
               >
                 <span>{g.playedAt}</span>
-                <span className="font-semibold text-[#2B1B12]">{g.winnerNames.join(', ')}</span>
-                <span className="font-bold text-[#C6922C]">{g.highestScore}</span>
+                <span className="font-bold text-[#1E3A8A]">{g.winnerNames.join(', ')}</span>
+                <span className="font-bold text-[#CA8A04]">{g.highestScore}</span>
               </div>
             ))}
           </div>

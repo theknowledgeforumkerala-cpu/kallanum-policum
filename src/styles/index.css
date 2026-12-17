@@ -1,22 +1,26 @@
 @import "tailwindcss";
 
 @theme {
-  --color-cream: #F6EFE2;
-  --color-parchment: #EDE0C8;
-  --color-antique-gold: #C6922C;
-  --color-warm-brown: #6E472B;
-  --color-dark-wood: #2B1B12;
-  --color-ink-blue: #1D3557;
-  --color-crimson: #9B2226;
-  --font-malayalam: "Noto Sans Malayalam", system-ui, sans-serif;
-  --font-malayalam-serif: "Noto Serif Malayalam", Georgia, serif;
-  --font-ledger: "Caveat", cursive;
+  --color-paper: #FAF5E8;
+  --color-paper-card: #FFFDF7;
+  --color-paper-edge: #E5DAC2;
+  --color-ink: #1E3A8A;
+  --color-ink-deep: #172554;
+  --color-ink-soft: #3B5998;
+  --color-stamp: #B91C1C;
+  --color-marigold: #EAB308;
+  --color-desk: #5C3A21;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Figtree", "Noto Sans Malayalam", system-ui, sans-serif;
+  --font-hand: "Caveat", "Chilanka", cursive;
+  --font-ml: "Chilanka", "Noto Sans Malayalam", cursive;
+  --font-ledger: "Caveat", "Chilanka", cursive;
 }
 
 body {
-  font-family: var(--font-malayalam);
-  background-color: var(--color-cream);
-  color: var(--color-dark-wood);
+  font-family: var(--font-sans);
+  background-color: #FAF5E8;
+  color: #1E3A8A;
 }
 
 @keyframes fadeSlideUp {
@@ -43,14 +47,27 @@ button:not(:disabled):active {
 }
 
 .ruled-paper {
-  background-color: #fbf4e4;
+  background-color: #FFFDF7;
   background-image:
-    linear-gradient(90deg, transparent 34px, rgba(155, 34, 38, 0.25) 34px, rgba(155, 34, 38, 0.25) 35px, transparent 35px),
+    linear-gradient(90deg, transparent 36px, rgba(185, 28, 28, 0.22) 36px, rgba(185, 28, 28, 0.22) 37px, transparent 37px),
     repeating-linear-gradient(
       to bottom,
       transparent 0px,
       transparent 27px,
-      rgba(29, 53, 87, 0.14) 27px,
-      rgba(29, 53, 87, 0.14) 28px
+      rgba(30, 58, 138, 0.12) 27px,
+      rgba(30, 58, 138, 0.12) 28px
     );
+  box-shadow: 0 1px 2px rgba(92, 58, 33, 0.14), 0 8px 20px -6px rgba(92, 58, 33, 0.25);
+}
+
+.ink-button {
+  background-color: #1E3A8A;
+  color: #FFFDF7;
+  box-shadow: 0 3px 0 #172554, 0 10px 18px -8px rgba(30, 58, 138, 0.45);
+}
+
+.marigold-button {
+  background-color: #FACC15;
+  color: #172554;
+  box-shadow: 0 3px 0 #CA8A04, 0 10px 18px -8px rgba(202, 138, 4, 0.35);
 }
