@@ -2,6 +2,7 @@
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
 import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
+import { authenticateMember } from '../_shared/auth.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -9,17 +10,9 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
     const admin = createAdminClient();
     const body = await req.json();
-    const { action, roomCode, gameId, actorMemberId, memberId, roles, totalCycles, settings, isReady } = body;
+    const { action, roomCode, gameId, actorMemberId, memberId, roles, totalCycles, maxPlayers, settings, isReady } = body;
     const effectiveMemberId = actorMemberId ?? memberId;
 
     const { roomId, game } = await resolveRoomContext(admin, { roomCode, gameId });
@@ -30,9 +23,22 @@ Deno.serve(async (req) => {
       });
     }
 
+    const authCheck = await authenticateMember(
+      admin,
+      req,
+      roomId,
+      action === 'tick_countdown' ? null : effectiveMemberId
+    );
+    if (authCheck.error) {
+      return new Response(JSON.stringify({ error: authCheck.error }), {
+        status: authCheck.status ?? 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const { data: room } = await admin
       .from('rooms')
-      .select('host_member_id')
+      .select('host_member_id, max_players')
       .eq('id', roomId)
       .single();
 
@@ -52,32 +58,40 @@ Deno.serve(async (req) => {
         .neq('connection_status', 'removed_due_to_disconnect');
 
       const playerCount = activeMembers?.length ?? 0;
-      if (playerCount < 4 || playerCount > 15 || !Array.isArray(roles) || roles.length !== playerCount) {
-        return new Response(
-          JSON.stringify({ error: `Role count (${roles?.length ?? 0}) must equal active players (${playerCount}, min 4).` }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      if (typeof maxPlayers === 'number') {
+        const clampedMax = Math.min(15, Math.max(Math.max(4, playerCount), Math.floor(maxPlayers)));
+        await admin.from('rooms').update({ max_players: clampedMax }).eq('id', roomId);
+      }
+
+      if (Array.isArray(roles) && roles.length > 0) {
+        const hasPolice = roles.some((r) => r.isPolice);
+        const hasThief = roles.some((r) => r.isThief);
+        if (!hasPolice || !hasThief) {
+          return new Response(
+            JSON.stringify({ error: 'Police and Thief are mandatory roles.' }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+        await admin.from('game_roles').delete().eq('game_id', game.id);
+        await admin.from('game_roles').insert(
+          roles.map((r, idx) => ({
+            game_id: game.id,
+            name_ml: r.nameMl,
+            points: r.points,
+            is_police: Boolean(r.isPolice),
+            is_thief: Boolean(r.isThief),
+            slot_index: idx,
+          }))
         );
       }
 
-      await admin.from('game_roles').delete().eq('game_id', game.id);
-      await admin.from('game_roles').insert(
-        roles.map((r, idx) => ({
-          game_id: game.id,
-          name_ml: r.nameMl,
-          points: r.points,
-          is_police: Boolean(r.isPolice),
-          is_thief: Boolean(r.isThief),
-          slot_index: idx,
-        }))
-      );
-
-      const cycles = Math.max(1, Number(totalCycles ?? 1));
+      const cycles = Math.max(1, Math.min(10, Number(totalCycles ?? game.total_cycles ?? 1)));
       await admin
         .from('games')
         .update({
           total_cycles: cycles,
-          active_player_count: playerCount,
-          total_rounds: playerCount * cycles,
+          active_player_count: Math.max(4, playerCount),
+          total_rounds: Math.max(4, playerCount) * cycles,
         })
         .eq('id', game.id);
 

@@ -2,6 +2,7 @@
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
 import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
+import { authenticateMember } from '../_shared/auth.ts';
 
 function secureShuffle<T>(items: T[]): T[] {
   const arr = [...items];
@@ -31,6 +32,14 @@ Deno.serve(async (req) => {
     if (!roomId || !round) {
       return new Response(JSON.stringify({ error: 'Round not found' }), {
         status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const authCheck = await authenticateMember(admin, req, roomId, memberId);
+    if (authCheck.error) {
+      return new Response(JSON.stringify({ error: authCheck.error }), {
+        status: authCheck.status ?? 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }

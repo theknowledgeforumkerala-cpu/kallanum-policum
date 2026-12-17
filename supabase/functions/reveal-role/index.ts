@@ -2,6 +2,7 @@
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
 import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
+import { authenticateMember } from '../_shared/auth.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -16,6 +17,16 @@ Deno.serve(async (req) => {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
+    }
+
+    if (!forceAll) {
+      const authCheck = await authenticateMember(admin, req, roomId, memberId);
+      if (authCheck.error) {
+        return new Response(JSON.stringify({ error: authCheck.error }), {
+          status: authCheck.status ?? 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
     }
 
     const nowIso = new Date().toISOString();

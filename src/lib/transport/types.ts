@@ -16,6 +16,7 @@ export interface RoomSnapshot {
   roomId: string;
   roomCode: string;
   roomName: string;
+  maxPlayers?: number;
   isRoomClosed?: boolean;
   hostMemberId: string;
   gameId: string;
@@ -58,6 +59,7 @@ export interface GameTransport {
     actorMemberId: string;
     roles: GameRole[];
     totalCycles: number;
+    maxPlayers?: number;
     settings: Partial<GameSettings>;
   }): Promise<RoomSnapshot>;
   setReady(input: {

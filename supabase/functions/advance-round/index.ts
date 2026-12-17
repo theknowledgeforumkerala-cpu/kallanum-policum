@@ -2,18 +2,27 @@
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
 import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
+import { authenticateMember } from '../_shared/auth.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
     const admin = createAdminClient();
-    const { roomCode, gameId } = await req.json();
+    const { roomCode, gameId, actorMemberId } = await req.json();
 
     const { roomId, game } = await resolveRoomContext(admin, { roomCode, gameId });
     if (!roomId || !game) {
       return new Response(JSON.stringify({ error: 'Game not found' }), {
         status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const authCheck = await authenticateMember(admin, req, roomId, actorMemberId);
+    if (authCheck.error) {
+      return new Response(JSON.stringify({ error: authCheck.error }), {
+        status: authCheck.status ?? 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }

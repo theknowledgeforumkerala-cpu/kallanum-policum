@@ -2,6 +2,7 @@
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
 import { buildRoomSnapshot, resolveRoomContext } from '../_shared/snapshot.ts';
+import { authenticateMember } from '../_shared/auth.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -14,6 +15,14 @@ Deno.serve(async (req) => {
     if (!roomId || !round || round.phase !== 'police_guess') {
       return new Response(JSON.stringify({ error: 'Round is not in police_guess phase' }), {
         status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const authCheck = await authenticateMember(admin, req, roomId, policeMemberId);
+    if (authCheck.error) {
+      return new Response(JSON.stringify({ error: authCheck.error }), {
+        status: authCheck.status ?? 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }

@@ -5,7 +5,8 @@ import {
   Volume2, VolumeX, Shield, Crown, ChevronRight, BookOpen,
   CheckCircle2, XCircle, Clock, RotateCcw, Lock, Share2, Trophy,
   Play, ArrowRight, Sparkles, LogOut, Loader2, AlertTriangle,
-  Sliders, UserX, ArrowRightLeft, X
+  Sliders, UserX, ArrowRightLeft, X, MoreVertical, Settings,
+  Pencil, ArrowLeft, Layers, Users
 } from 'lucide-react';
 import { MobileCommsDock } from '@/features/comms/MobileCommsDock';
 import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
@@ -361,6 +362,8 @@ export default function StationeryGame() {
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [soundSettings, setSoundSettings] = useState<SoundSettingsState>(() => loadSoundSettings());
   const [showSoundModal, setShowSoundModal] = useState(false);
+  const [showConfigureModal, setShowConfigureModal] = useState(false);
+  const [showRoomMenu, setShowRoomMenu] = useState(false);
   const [showCloseRoomModal, setShowCloseRoomModal] = useState(false);
   const [showTransferHostModal, setShowTransferHostModal] = useState(false);
   const [transferTargetId, setTransferTargetId] = useState<string>('');
@@ -371,6 +374,10 @@ export default function StationeryGame() {
   // Host setup state
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>(['police', 'thief', 'king', 'queen']);
   const [cycles, setCycles] = useState(1);
+  const [maxPlayersInput, setMaxPlayersInput] = useState(15);
+  const [revealTimerSec, setRevealTimerSec] = useState(20);
+  const [policeGuessTimerSec, setPoliceGuessTimerSec] = useState(30);
+  const [autoReveal, setAutoReveal] = useState(true);
   const [manglishInput, setManglishInput] = useState('');
   const [customPoints, setCustomPoints] = useState(500);
   const [customRoles, setCustomRoles] = useState<Array<{ id: string; name: string; ml: string; points: number }>>([]);
@@ -807,7 +814,11 @@ export default function StationeryGame() {
     });
   };
 
-  const handleSaveHostConfig = async (nextRoleIds = selectedRoleIds, nextCycles = cycles) => {
+  const handleSaveHostConfig = async (
+    nextRoleIds = selectedRoleIds,
+    nextCycles = cycles,
+    nextMaxPlayers = maxPlayersInput
+  ) => {
     if (!snapshot || !memberId || !isHost) return;
     setErrorMsg(null);
     setLoadingAction('config');
@@ -817,9 +828,16 @@ export default function StationeryGame() {
         actorMemberId: memberId,
         roles: buildRolesPayload(nextRoleIds),
         totalCycles: nextCycles,
-        settings: { audioMode: 'voice_only' },
+        maxPlayers: nextMaxPlayers,
+        settings: {
+          audioMode: 'voice_only',
+          revealTimerSec,
+          policeGuessTimerSec,
+          autoReveal,
+        },
       });
       setSnapshot(updated);
+      setShowConfigureModal(false);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not update configuration.');
     } finally {
@@ -984,14 +1002,14 @@ export default function StationeryGame() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-auto">
         <div className="lg:col-span-6 text-center lg:text-left">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#C9972C]/15 border border-[#C9972C]/35 text-[10px] font-extrabold tracking-widest uppercase text-[#1F2D3D] mb-4">
-            <Sparkles className="w-3 h-3 text-[#C9972C]" /> THE NOSTALGIA PARTY GAME
-          </span>
-          <h2 className="font-hand text-5xl sm:text-6xl font-bold leading-[0.95] text-[#1F2D3D]">
-            Kallanum
-            <span className="block text-[#B84A39]">Policum</span>
-          </h2>
-          <p className="mt-4 text-sm text-[#1F2D3D]/70 max-w-md mx-auto lg:mx-0 leading-relaxed">
+          <div className="flex justify-center lg:justify-start mb-4">
+            <img
+              src="/assets/logo.png"
+              alt="Kallanum Policum — The Nostalgia Party Game"
+              className="w-40 sm:w-48 h-auto object-contain rounded-2xl mix-blend-multiply"
+            />
+          </div>
+          <p className="mt-2 text-sm text-[#1F2D3D]/70 max-w-md mx-auto lg:mx-0 leading-relaxed">
             Fold the paper chits, shake them up, drop them on the table, catch the thief, and keep score in the old ruled notebook.
           </p>
 
@@ -1125,343 +1143,336 @@ export default function StationeryGame() {
     if (!snapshot || !me) return null;
     const allReady = activeMembers.length >= MIN_PLAYERS && activeMembers.every((m) => m.isReady);
     const activeRolesList = snapshot.roles.length > 0 ? snapshot.roles : buildRolesPayload(selectedRoleIds);
+    const effectiveCycles = isHost ? cycles : snapshot.totalCycles;
+    const effectiveRounds = effectiveCycles * Math.max(MIN_PLAYERS, activeMembers.length);
+    const roomMaxPlayers = snapshot.maxPlayers ?? 15;
 
     return (
-      <div className="flex-1 w-full max-w-6xl mx-auto p-4 lg:p-6 animate-page">
+      <div className="flex-1 w-full max-w-2xl mx-auto p-4 lg:p-6 space-y-4 animate-page">
         <ConnectionBanner members={snapshot.members} currentMemberId={me.id} />
 
         {errorMsg && (
-          <div className="mb-3 rounded-xl bg-[#B84A39]/12 border border-[#B84A39]/35 px-3.5 py-2 text-xs font-bold text-[#B84A39]">
+          <div className="rounded-xl bg-[#B84A39]/12 border border-[#B84A39]/35 px-3.5 py-2 text-xs font-bold text-[#B84A39]">
             {errorMsg}
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* LEFT COLUMN: Room Card & Host Configuration */}
-          <div className="lg:col-span-5 flex flex-col gap-4">
-            <div className="bg-[#FFFDF7] border border-[#1F2D3D]/15 rounded-2xl p-4 paper-card-shadow flex items-center justify-between gap-3">
-              <div>
-                <div className="text-[10px] font-extrabold uppercase tracking-widest text-[#2F6F73]">
-                  ROOM &bull; {snapshot.roomName}
-                </div>
-                <div className="font-hand text-3xl font-bold text-[#1F2D3D] tracking-wide leading-none mt-1">
-                  {snapshot.roomCode}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
+        {/* Top Lobby Bar: Back, Logo + Title, 3-dot Menu */}
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => (isHost ? setShowCloseRoomModal(true) : void handleLeaveRoom())}
+            title={isHost ? 'Close Room & Exit' : 'Leave Room'}
+            className="p-2 rounded-xl hover:bg-[#1F2D3D]/10 text-[#1F2D3D] transition"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+
+          <div className="flex items-center gap-2">
+            <img
+              src="/favicon.png"
+              alt="Kallanum Policum"
+              className="w-7 h-7 object-contain"
+            />
+            <span className="font-hand text-2xl font-bold text-[#1F2D3D]">Kallanum Policum</span>
+          </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowRoomMenu((o) => !o)}
+              aria-label="Room Menu"
+              className="p-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-[#1F2D3D] hover:bg-[#EFE7D3] transition"
+            >
+              <MoreVertical className="w-5 h-5" />
+            </button>
+
+            {showRoomMenu && (
+              <div className="absolute right-0 mt-2 w-52 rounded-2xl bg-[#FFFDF7] border border-[#1F2D3D]/15 shadow-xl py-1.5 z-50 animate-page">
                 <button
-                  onClick={handleCopyCode}
-                  className="px-3 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-xs font-bold text-[#1F2D3D] flex items-center gap-1.5 hover:bg-[#EFE7D3] transition"
+                  type="button"
+                  onClick={() => {
+                    setShowRoomMenu(false);
+                    setMaxPlayersInput(roomMaxPlayers);
+                    setShowConfigureModal(true);
+                  }}
+                  className="w-full px-4 py-2.5 text-left text-xs font-bold text-[#1F2D3D] hover:bg-[#F7F1E1] flex items-center gap-2.5"
                 >
-                  {copiedCode ? <Check className="w-3.5 h-3.5 text-[#2F6F73]" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedCode ? 'Copied' : 'Invite'}
+                  <Settings className="w-4 h-4 text-[#1F2D3D]/70" /> Room Settings
                 </button>
+
+                {isHost && activeMembers.some((m) => m.id !== me.id) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRoomMenu(false);
+                      const firstOther = activeMembers.find((m) => m.id !== me.id);
+                      setTransferTargetId(firstOther?.id ?? '');
+                      setShowTransferHostModal(true);
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-xs font-bold text-[#1F2D3D] hover:bg-[#F7F1E1] flex items-center gap-2.5 border-t border-[#1F2D3D]/10"
+                  >
+                    <ArrowRightLeft className="w-4 h-4 text-[#2F6F73]" /> Transfer Host
+                  </button>
+                )}
+
                 {isHost ? (
-                  <>
-                    {activeMembers.some((m) => m.id !== me.id) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const firstOther = activeMembers.find((m) => m.id !== me.id);
-                          setTransferTargetId(firstOther?.id ?? '');
-                          setShowTransferHostModal(true);
-                        }}
-                        title="Transfer Host & Leave"
-                        className="px-2.5 py-2 rounded-xl bg-[#2F6F73]/12 text-xs font-bold text-[#2F6F73] flex items-center gap-1 hover:bg-[#2F6F73]/20 transition"
-                      >
-                        <ArrowRightLeft className="w-3.5 h-3.5" /> Transfer
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setShowCloseRoomModal(true)}
-                      title="Close Room & Exit"
-                      className="px-3 py-2 rounded-xl bg-[#B84A39]/12 text-xs font-bold text-[#B84A39] flex items-center gap-1 hover:bg-[#B84A39]/20 transition"
-                    >
-                      <LogOut className="w-3.5 h-3.5" /> Close Room &amp; Exit
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRoomMenu(false);
+                      setShowCloseRoomModal(true);
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-xs font-bold text-[#B84A39] hover:bg-[#B84A39]/10 flex items-center gap-2.5 border-t border-[#1F2D3D]/10"
+                  >
+                    <LogOut className="w-4 h-4" /> Close Room &amp; Exit
+                  </button>
                 ) : (
                   <button
                     type="button"
-                    disabled={loadingAction === 'leave_room'}
-                    onClick={() => void handleLeaveRoom()}
-                    title="Leave Room"
-                    className="px-3 py-2 rounded-xl bg-[#B84A39]/10 text-xs font-bold text-[#B84A39] flex items-center gap-1 hover:bg-[#B84A39]/20 transition"
+                    onClick={() => {
+                      setShowRoomMenu(false);
+                      void handleLeaveRoom();
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-xs font-bold text-[#B84A39] hover:bg-[#B84A39]/10 flex items-center gap-2.5 border-t border-[#1F2D3D]/10"
                   >
-                    <LogOut className="w-3.5 h-3.5" /> Leave Room
+                    <LogOut className="w-4 h-4" /> Leave Room
                   </button>
                 )}
               </div>
-            </div>
-
-            {/* Host Character & Cycle Setup */}
-            <div className="bg-[#FFFDF7] border border-[#1F2D3D]/15 rounded-2xl p-4 paper-card-shadow space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#1F2D3D]/65">
-                  {isHost ? 'Host Game Setup' : 'Active Game Rules'}
-                </span>
-                <span className="text-xs font-bold text-[#2F6F73]">
-                  {activeMembers.length}/15 Players
-                </span>
-              </div>
-
-              {/* Cycles */}
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#1F2D3D]/65">Cycles</span>
-                <div className="flex gap-1.5">
-                  {[1, 2, 3].map((c) => (
-                    <button
-                      key={c}
-                      disabled={!isHost || isCountdownLocked}
-                      onClick={() => {
-                        setCycles(c);
-                        void handleSaveHostConfig(selectedRoleIds, c);
-                      }}
-                      className={`px-3 py-1 rounded-full text-xs font-bold transition ${
-                        (isHost ? cycles : snapshot.totalCycles) === c
-                          ? 'bg-[#1F2D3D] text-[#F7F1E1]'
-                          : 'bg-[#F7F1E1] text-[#1F2D3D] border border-[#1F2D3D]/15'
-                      } disabled:opacity-60`}
-                    >
-                      {c} ({c * Math.max(MIN_PLAYERS, activeMembers.length)} rds)
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Character Selection Library Cards */}
-              {isHost && (
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/55">
-                      Character Library ({selectedRoleIds.length}/{Math.max(MIN_PLAYERS, activeMembers.length)} Active)
-                    </span>
-                    <span className="text-[10px] font-semibold text-[#2F6F73]">Tap to swap</span>
-                  </div>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[240px] overflow-y-auto pr-1">
-                    {[...ROLE_LIBRARY, ...customRoles].map((r) => {
-                      const isSelected = selectedRoleIds.includes(r.id);
-                      return (
-                        <button
-                          key={r.id}
-                          type="button"
-                          disabled={isCountdownLocked || r.mandatory}
-                          onClick={() => {
-                            if (isCountdownLocked || r.mandatory) return;
-                            const optionalIdx = selectedRoleIds.findIndex((id) => id !== 'police' && id !== 'thief');
-                            if (isSelected || optionalIdx === -1) return;
-                            const next = [...selectedRoleIds];
-                            next[optionalIdx] = r.id;
-                            setSelectedRoleIds(next);
-                            void handleSaveHostConfig(next, cycles);
-                          }}
-                          className={`rounded-2xl border p-2 flex flex-col items-center text-center transition ${
-                            isSelected
-                              ? 'bg-[#FFFDF7] border-[#2F6F73] ring-2 ring-[#2F6F73]/25 shadow-sm'
-                              : 'bg-[#F7F1E1]/55 border-[#1F2D3D]/15 opacity-75 hover:opacity-100'
-                          }`}
-                        >
-                          <CharacterIllustration roleId={r.id} roleName={r.name} size="md" className="mb-1" />
-                          <span className="text-[11px] font-extrabold text-[#1F2D3D] leading-tight truncate w-full">
-                            {r.name}
-                          </span>
-                          <span className="text-[10px] font-bold text-[#B84A39]">
-                            {r.id === 'police' || r.id === 'thief' ? '±100 pts' : `${r.points} pts`}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Active Role Chips */}
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/55 mb-1.5">
-                  Active Slips ({activeRolesList.length})
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {activeRolesList.map((r) => (
-                    <span
-                      key={r.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F7F1E1] border border-[#1F2D3D]/15 text-[#1F2D3D]"
-                    >
-                      <CharacterIllustration roleId={r.id} roleName={r.nameMl} size="xs" /> {r.nameMl}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {/* Custom Role Helper (Manglish -> Malayalam) */}
-              {isHost && (
-                <div className="pt-2 border-t border-dashed border-[#1F2D3D]/15 space-y-2">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/55">
-                    Add Custom Character (Manglish &rarr; Malayalam)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={manglishInput}
-                      disabled={isCountdownLocked}
-                      onChange={(e) => setManglishInput(e.target.value)}
-                      placeholder="e.g. rajavu, manthri..."
-                      className="flex-1 px-3 py-1.5 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-xs text-[#1F2D3D]"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      step={50}
-                      disabled={isCountdownLocked}
-                      value={customPoints}
-                      onChange={(e) => setCustomPoints(Number(e.target.value))}
-                      className="w-20 px-2.5 py-1.5 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-xs text-[#1F2D3D]"
-                    />
-                    <button
-                      type="button"
-                      disabled={!manglishInput.trim() || isCountdownLocked}
-                      onClick={() => {
-                        const ml = malayalamSuggestion || manglishInput.trim();
-                        const id = `custom-${Date.now()}`;
-                        const nextCustom = { id, name: ml, ml, points: customPoints };
-                        setCustomRoles((prev) => [...prev, nextCustom]);
-                        const optionalIdx = selectedRoleIds.findIndex((rid) => rid !== 'police' && rid !== 'thief');
-                        if (optionalIdx !== -1) {
-                          const next = [...selectedRoleIds];
-                          next[optionalIdx] = id;
-                          setSelectedRoleIds(next);
-                          void handleSaveHostConfig(next, cycles);
-                        }
-                        setManglishInput('');
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#2F6F73] text-white text-xs font-bold disabled:opacity-40"
-                    >
-                      Add
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* RIGHT COLUMN: Live Joining Area & Start Countdown */}
-          <div className="lg:col-span-7 flex flex-col gap-4">
-            <div className="bg-[#FFFDF7] border border-[#1F2D3D]/15 rounded-2xl p-4 paper-card-shadow">
-              <div className="flex items-center justify-between mb-3">
-                <div className="text-xs font-extrabold uppercase tracking-wider text-[#1F2D3D]">
-                  Joining Area ({activeMembers.length} Players)
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#2F6F73]/12 text-[#2F6F73] text-[10px] font-bold">
-                  Audio-Only Voice (1&ndash;15)
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
-                {activeMembers.map((m) => (
-                  <div
-                    key={m.id}
-                    className="bg-[#F7F1E1]/65 border border-[#1F2D3D]/15 rounded-xl p-2.5 flex items-center gap-2.5 relative"
-                  >
-                    {m.id === snapshot.hostMemberId && (
-                      <Crown className="w-3.5 h-3.5 text-[#C9972C] absolute top-2 right-2" />
-                    )}
-                    <div className="w-10 h-10 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 flex items-center justify-center text-xs font-extrabold shrink-0">
-                      {getInitials(m.displayName)}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold text-[#1F2D3D] truncate flex items-center gap-1">
-                        <span className="truncate">
-                          {m.displayName} {m.id === me.id ? '(You)' : ''}
-                        </span>
-                        {m.isHostMuted && <MicOff className="w-3 h-3 text-[#B84A39] shrink-0" />}
-                      </div>
-                      <div className="flex items-center justify-between gap-1 mt-0.5">
-                        <span className={`text-[9px] font-bold ${m.isReady ? 'text-[#2F6F73]' : 'text-[#C9972C]'}`}>
-                          {m.isReady ? 'READY' : 'WAITING'}
-                        </span>
-                        {isHost && m.id !== me.id && (
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => void handleHostMuteToggle(m.id, !m.isHostMuted)}
-                              title={m.isHostMuted ? 'Unmute Player' : 'Mute Player'}
-                              className="p-1 rounded bg-white border border-[#1F2D3D]/15 text-[#1F2D3D] hover:bg-[#F7F1E1]"
-                            >
-                              {m.isHostMuted ? <Mic className="w-2.5 h-2.5 text-emerald-700" /> : <MicOff className="w-2.5 h-2.5 text-[#B84A39]" />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setKickTarget({ id: m.id, name: m.displayName });
-                                setKickReason('AFK / Inactive');
-                              }}
-                              title="Kick Player"
-                              className="p-1 rounded bg-white border border-[#B84A39]/25 text-[#B84A39] hover:bg-[#B84A39]/10"
-                            >
-                              <UserX className="w-2.5 h-2.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {activeMembers.length < MIN_PLAYERS && (
-              <div className="rounded-xl bg-[#C9972C]/15 border border-[#C9972C]/35 px-4 py-2.5 text-xs font-bold text-[#1F2D3D] text-center">
-                Invite at least {MIN_PLAYERS - activeMembers.length} more player(s) to start (minimum 4 players).
-              </div>
-            )}
-
-            {countdownState && (countdownState.status === 'start_countdown' || countdownState.status === 'ready_locked') ? (
-              <div className="bg-[#FFFDF7] border-2 border-[#C9972C] rounded-2xl p-4 paper-card-shadow flex items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#B84A39]">
-                    {countdownState.isCancelAllowed ? <Clock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-                    {countdownState.isCancelAllowed ? 'Starting Soon — Cancel Window' : 'Room Locked — Launching Game'}
-                  </div>
-                  <div className="text-[11px] text-[#1F2D3D]/65 mt-0.5">
-                    {countdownState.isCancelAllowed
-                      ? 'Anyone can press NOT READY within 4s'
-                      : 'Irreversible lock active. Starting Round 1...'}
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-hand text-4xl font-bold text-[#1F2D3D]">
-                    {countdownState.remainingSec}s
-                  </span>
-                  {countdownState.isCancelAllowed && (
-                    <button
-                      onClick={() => void handleToggleReady()}
-                      className="px-3.5 py-2 rounded-xl bg-[#B84A39] text-white text-xs font-extrabold"
-                    >
-                      NOT READY
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <button
-                disabled={activeMembers.length < MIN_PLAYERS || loadingAction === 'ready'}
-                onClick={() => void handleToggleReady()}
-                className={`w-full py-4 rounded-2xl font-extrabold text-base tracking-wider shadow-lg transition flex items-center justify-center gap-2 ${
-                  me.isReady
-                    ? 'bg-[#2F6F73] text-white hover:opacity-95'
-                    : 'bg-[#1F2D3D] text-[#F7F1E1] hover:bg-[#2a3b4f]'
-                } disabled:opacity-50`}
-              >
-                {loadingAction === 'ready' && <Loader2 className="w-4 h-4 animate-spin" />}
-                {me.isReady
-                  ? allReady
-                    ? 'ALL READY — STARTING...'
-                    : 'READY (TAP TO CANCEL)'
-                  : 'START / READY'}
-              </button>
             )}
           </div>
         </div>
+
+        {/* Room Identity Card (Matching Reference Layout) */}
+        <div className="bg-[#FFFDF7] border border-[#1F2D3D]/15 rounded-3xl p-4 sm:p-5 paper-card-shadow flex items-center justify-between gap-3">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#1F2D3D]/70">
+              <Users className="w-3.5 h-3.5 text-[#2F6F73]" />
+              <span className="truncate">{snapshot.roomName}</span>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-2xl sm:text-3xl font-extrabold tracking-widest text-[#1F2D3D]">
+                {snapshot.roomCode}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                title="Copy Invite Link"
+                className="p-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-[#1F2D3D] hover:bg-[#EFE7D3] transition"
+              >
+                {copiedCode ? <Check className="w-4 h-4 text-[#2F6F73]" /> : <Copy className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                className="px-3.5 py-1.5 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/20 text-xs font-bold text-[#1F2D3D] flex items-center gap-1.5 hover:bg-[#F7F1E1] transition"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                {copiedCode ? 'Copied' : 'Invite'}
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#2F6F73]">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              Room Open
+            </div>
+          </div>
+
+          <CharacterIllustration roleId="detective" roleName="Detective" size="lg" className="shrink-0" />
+        </div>
+
+        {/* Players Card */}
+        <div className="bg-[#FFFDF7] border border-[#1F2D3D]/15 rounded-3xl p-4 sm:p-5 paper-card-shadow space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-[#1F2D3D]">
+              <Users className="w-4 h-4 text-[#1F2D3D]/70" />
+              <span>Players ({activeMembers.length} / {roomMaxPlayers})</span>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-[#F7F1E1] border border-[#1F2D3D]/15 text-[10px] font-bold text-[#1F2D3D]/75">
+              Min 4 to start
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-3 sm:gap-4 justify-start">
+            {activeMembers.map((m) => {
+              const memberIsHost = m.id === snapshot.hostMemberId;
+              return (
+                <div key={m.id} className="flex flex-col items-center w-[62px] relative">
+                  <div className="relative">
+                    <div
+                      className={`w-12 h-12 rounded-full border-2 flex items-center justify-center text-xs font-extrabold ${
+                        m.isReady
+                          ? 'bg-[#FFFDF7] border-[#2F6F73] text-[#1F2D3D]'
+                          : 'bg-[#F7F1E1] border-[#1F2D3D]/20 text-[#1F2D3D]'
+                      }`}
+                    >
+                      {getInitials(m.displayName)}
+                    </div>
+                    {memberIsHost && (
+                      <Crown className="w-4 h-4 text-[#C9972C] fill-[#C9972C] absolute -top-1.5 -right-1" />
+                    )}
+                    {m.isHostMuted && (
+                      <span className="w-4 h-4 rounded-full bg-[#B84A39] text-white flex items-center justify-center absolute -bottom-0.5 -right-0.5">
+                        <MicOff className="w-2.5 h-2.5" />
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-bold text-[#1F2D3D] truncate w-full text-center mt-1">
+                    {m.displayName}
+                  </span>
+                  {memberIsHost ? (
+                    <span className="px-1.5 py-0.5 rounded bg-[#C9972C]/20 text-[9px] font-extrabold text-[#1F2D3D]">
+                      Host
+                    </span>
+                  ) : (
+                    <span
+                      className={`w-2 h-2 rounded-full mt-1 ${
+                        m.isReady ? 'bg-emerald-500' : 'bg-[#C9972C]'
+                      }`}
+                      title={m.isReady ? 'Ready' : 'Waiting'}
+                    />
+                  )}
+                  {isHost && m.id !== me.id && (
+                    <div className="flex items-center gap-1 mt-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleHostMuteToggle(m.id, !m.isHostMuted)}
+                        title={m.isHostMuted ? 'Unmute Player' : 'Mute Player'}
+                        className="p-0.5 rounded bg-[#F7F1E1] border border-[#1F2D3D]/15"
+                      >
+                        {m.isHostMuted ? <Mic className="w-2.5 h-2.5 text-emerald-700" /> : <MicOff className="w-2.5 h-2.5 text-[#B84A39]" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setKickTarget({ id: m.id, name: m.displayName });
+                          setKickReason('AFK / Inactive');
+                        }}
+                        title="Kick Player"
+                        className="p-0.5 rounded bg-[#F7F1E1] border border-[#B84A39]/25 text-[#B84A39]"
+                      >
+                        <UserX className="w-2.5 h-2.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Game Setup Summary Card (All details live inside Configure Settings) */}
+        <div className="bg-[#FFFDF7] border border-[#1F2D3D]/15 rounded-3xl p-4 sm:p-5 paper-card-shadow space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-[#1F2D3D]">
+              <Settings className="w-4 h-4 text-[#1F2D3D]/70" />
+              <span>Game Setup</span>
+            </div>
+            {isHost && (
+              <button
+                type="button"
+                disabled={isCountdownLocked}
+                onClick={() => {
+                  setMaxPlayersInput(roomMaxPlayers);
+                  setShowConfigureModal(true);
+                }}
+                className="px-3 py-1 rounded-full bg-[#F7F1E1] border border-[#1F2D3D]/15 text-xs font-bold text-[#1F2D3D] flex items-center gap-1.5 hover:bg-[#EFE7D3] transition disabled:opacity-50"
+              >
+                <Pencil className="w-3 h-3" /> Edit
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 divide-x divide-[#1F2D3D]/10 text-center pt-1">
+            <div className="px-2">
+              <RotateCcw className="w-4 h-4 mx-auto text-[#1F2D3D]/65 mb-1" />
+              <div className="text-xs sm:text-sm font-extrabold text-[#1F2D3D]">
+                {effectiveCycles} {effectiveCycles === 1 ? 'Cycle' : 'Cycles'}
+              </div>
+            </div>
+            <div className="px-2">
+              <Layers className="w-4 h-4 mx-auto text-[#1F2D3D]/65 mb-1" />
+              <div className="text-xs sm:text-sm font-extrabold text-[#1F2D3D]">{effectiveRounds} Rounds</div>
+              <div className="text-[10px] text-[#1F2D3D]/55">({Math.max(MIN_PLAYERS, activeMembers.length)} per cycle)</div>
+            </div>
+            <div className="px-2">
+              <Users className="w-4 h-4 mx-auto text-[#1F2D3D]/65 mb-1" />
+              <div className="text-xs sm:text-sm font-extrabold text-[#1F2D3D]">
+                {activeRolesList.length} Characters
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Ready Status Pill */}
+        {activeMembers.length < MIN_PLAYERS ? (
+          <div className="rounded-2xl bg-[#C9972C]/15 border border-[#C9972C]/35 px-4 py-2.5 text-xs font-bold text-[#1F2D3D] text-center">
+            Waiting for {MIN_PLAYERS - activeMembers.length} more player(s) to join (minimum 4).
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-bold text-emerald-800 flex items-center justify-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <span>All set! Ready to start.</span>
+          </div>
+        )}
+
+        {/* Start Countdown or Primary CTA */}
+        {countdownState && (countdownState.status === 'start_countdown' || countdownState.status === 'ready_locked') ? (
+          <div className="bg-[#FFFDF7] border-2 border-[#C9972C] rounded-2xl p-4 paper-card-shadow flex items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#B84A39]">
+                {countdownState.isCancelAllowed ? <Clock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                {countdownState.isCancelAllowed ? 'Starting Soon — Cancel Window' : 'Room Locked — Launching Game'}
+              </div>
+              <div className="text-[11px] text-[#1F2D3D]/65 mt-0.5">
+                {countdownState.isCancelAllowed
+                  ? 'Anyone can press NOT READY within 4s'
+                  : 'Irreversible lock active. Starting Round 1...'}
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="font-hand text-4xl font-bold text-[#1F2D3D]">
+                {countdownState.remainingSec}s
+              </span>
+              {countdownState.isCancelAllowed && (
+                <button
+                  onClick={() => void handleToggleReady()}
+                  className="px-3.5 py-2 rounded-xl bg-[#B84A39] text-white text-xs font-extrabold"
+                >
+                  NOT READY
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <button
+              disabled={activeMembers.length < MIN_PLAYERS || loadingAction === 'ready'}
+              onClick={() => void handleToggleReady()}
+              className={`w-full py-4 rounded-full font-extrabold text-base tracking-wide shadow-lg transition flex items-center justify-center gap-2 ${
+                me.isReady
+                  ? 'bg-[#2F6F73] text-white hover:opacity-95'
+                  : 'bg-[#1F2D3D] text-[#F7F1E1] hover:bg-[#2a3b4f]'
+              } disabled:opacity-50`}
+            >
+              {loadingAction === 'ready' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Play className="w-4 h-4 fill-current" />
+              )}
+              {me.isReady
+                ? allReady
+                  ? 'ALL READY — STARTING...'
+                  : 'READY (TAP TO CANCEL)'
+                : isHost
+                  ? 'Start Game'
+                  : 'Ready to Play'}
+            </button>
+            <p className="text-center text-[11px] text-[#1F2D3D]/55">
+              8-second countdown after everyone is ready
+            </p>
+          </div>
+        )}
       </div>
     );
   };
@@ -1993,11 +2004,12 @@ export default function StationeryGame() {
 
       <header
         className={`sticky top-0 z-40 w-full bg-[#FFFDF7]/92 backdrop-blur border-b border-[#1F2D3D]/12 px-4 lg:px-8 py-2.5 ${
-          page === 'home' ? 'hidden' : 'block'
+          page === 'home' || page === 'lobby' ? 'hidden' : 'block'
         }`}
       >
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <img src="/favicon.png" alt="Kallanum Policum" className="w-7 h-7 object-contain" />
             <h1 className="hidden lg:block text-lg font-extrabold tracking-tight text-[#1F2D3D]">
               KALLANUM <span className="text-[#B84A39]">POLICUM</span>
             </h1>
@@ -2078,6 +2090,220 @@ export default function StationeryGame() {
             setKickReason('AFK / Inactive');
           }}
         />
+      )}
+
+      {/* Configure Room Settings Modal (Player Limit + Cycles + Characters + Timers) */}
+      {showConfigureModal && snapshot && (
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg bg-[#FFFDF7] rounded-t-3xl sm:rounded-3xl border-2 border-[#1F2D3D]/20 p-5 shadow-2xl space-y-4 max-h-[88vh] overflow-y-auto animate-page">
+            <div className="flex items-center justify-between border-b border-[#1F2D3D]/15 pb-3">
+              <div className="flex items-center gap-2">
+                <img src="/favicon.png" alt="Logo" className="w-6 h-6 object-contain" />
+                <h3 className="font-bold text-base text-[#1F2D3D]">Configure Room Settings</h3>
+              </div>
+              <button type="button" onClick={() => setShowConfigureModal(false)}>
+                <X className="w-4 h-4 text-[#1F2D3D]" />
+              </button>
+            </div>
+
+            {/* Player Limit Setting (4-15) */}
+            <div className="rounded-2xl bg-[#F7F1E1]/80 border border-[#1F2D3D]/10 p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-xs font-extrabold text-[#1F2D3D]">
+                <span>Player Limit</span>
+                <span className="text-[#2F6F73]">{maxPlayersInput} Players max</span>
+              </div>
+              <input
+                type="range"
+                min={Math.max(4, activeMembers.length)}
+                max={15}
+                disabled={!isHost || isCountdownLocked}
+                value={maxPlayersInput}
+                onChange={(e) => setMaxPlayersInput(Number(e.target.value))}
+                className="w-full accent-[#2F6F73]"
+              />
+              <div className="flex justify-between text-[10px] text-[#1F2D3D]/55 font-semibold">
+                <span>Min: {Math.max(4, activeMembers.length)}</span>
+                <span>Max: 15 Players</span>
+              </div>
+            </div>
+
+            {/* Cycles */}
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-[#1F2D3D]">Game Cycles</span>
+              <div className="flex gap-1.5">
+                {[1, 2, 3, 4, 5].map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    disabled={!isHost || isCountdownLocked}
+                    onClick={() => setCycles(c)}
+                    className={`w-9 h-9 rounded-xl text-xs font-extrabold transition ${
+                      cycles === c
+                        ? 'bg-[#1F2D3D] text-[#F7F1E1]'
+                        : 'bg-[#F7F1E1] text-[#1F2D3D] border border-[#1F2D3D]/15'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Timers */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#1F2D3D]/60 mb-1">
+                  Reveal Timer (sec)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={120}
+                  disabled={!isHost || isCountdownLocked}
+                  value={revealTimerSec}
+                  onChange={(e) => setRevealTimerSec(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#1F2D3D]/60 mb-1">
+                  Police Guess (sec)
+                </label>
+                <input
+                  type="number"
+                  min={10}
+                  max={120}
+                  disabled={!isHost || isCountdownLocked}
+                  value={policeGuessTimerSec}
+                  onChange={(e) => setPoliceGuessTimerSec(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-xs font-bold"
+                />
+              </div>
+            </div>
+
+            <label className="flex items-center justify-between text-xs font-bold text-[#1F2D3D] cursor-pointer">
+              <span>Auto-Reveal after timer</span>
+              <input
+                type="checkbox"
+                disabled={!isHost || isCountdownLocked}
+                checked={autoReveal}
+                onChange={(e) => setAutoReveal(e.target.checked)}
+                className="accent-[#2F6F73] w-4 h-4"
+              />
+            </label>
+
+            {/* Character Selection Library */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/60">
+                  Characters ({selectedRoleIds.length}/{Math.max(MIN_PLAYERS, activeMembers.length)} Active)
+                </span>
+                <span className="text-[10px] font-semibold text-[#2F6F73]">Tap to swap</span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[210px] overflow-y-auto pr-1">
+                {[...ROLE_LIBRARY, ...customRoles].map((r) => {
+                  const isSelected = selectedRoleIds.includes(r.id);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      disabled={!isHost || isCountdownLocked || r.mandatory}
+                      onClick={() => {
+                        if (!isHost || isCountdownLocked || r.mandatory) return;
+                        const optionalIdx = selectedRoleIds.findIndex((id) => id !== 'police' && id !== 'thief');
+                        if (isSelected || optionalIdx === -1) return;
+                        const next = [...selectedRoleIds];
+                        next[optionalIdx] = r.id;
+                        setSelectedRoleIds(next);
+                      }}
+                      className={`rounded-2xl border p-2 flex flex-col items-center text-center transition ${
+                        isSelected
+                          ? 'bg-[#FFFDF7] border-[#2F6F73] ring-2 ring-[#2F6F73]/25 shadow-sm'
+                          : 'bg-[#F7F1E1]/55 border-[#1F2D3D]/15 opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <CharacterIllustration roleId={r.id} roleName={r.name} size="sm" className="mb-1" />
+                      <span className="text-[11px] font-extrabold text-[#1F2D3D] leading-tight truncate w-full">
+                        {r.name}
+                      </span>
+                      <span className="text-[10px] font-bold text-[#B84A39]">
+                        {r.id === 'police' || r.id === 'thief' ? '±100' : `${r.points}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Custom Role Helper (Manglish -> Malayalam) */}
+            {isHost && (
+              <div className="pt-2 border-t border-dashed border-[#1F2D3D]/15 space-y-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/60">
+                  Add Custom Character (Manglish &rarr; Malayalam)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={manglishInput}
+                    disabled={isCountdownLocked}
+                    onChange={(e) => setManglishInput(e.target.value)}
+                    placeholder="e.g. rajavu, manthri..."
+                    className="flex-1 px-3 py-1.5 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-xs text-[#1F2D3D]"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    step={50}
+                    disabled={isCountdownLocked}
+                    value={customPoints}
+                    onChange={(e) => setCustomPoints(Number(e.target.value))}
+                    className="w-20 px-2.5 py-1.5 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-xs text-[#1F2D3D]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!manglishInput.trim() || isCountdownLocked}
+                    onClick={() => {
+                      const ml = malayalamSuggestion || manglishInput.trim();
+                      const id = `custom-${Date.now()}`;
+                      const nextCustom = { id, name: ml, ml, points: customPoints };
+                      setCustomRoles((prev) => [...prev, nextCustom]);
+                      const optionalIdx = selectedRoleIds.findIndex((rid) => rid !== 'police' && rid !== 'thief');
+                      if (optionalIdx !== -1) {
+                        const next = [...selectedRoleIds];
+                        next[optionalIdx] = id;
+                        setSelectedRoleIds(next);
+                      }
+                      setManglishInput('');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-[#2F6F73] text-white text-xs font-bold disabled:opacity-40"
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-2 justify-end pt-2 border-t border-[#1F2D3D]/10">
+              <button
+                type="button"
+                onClick={() => setShowConfigureModal(false)}
+                className="px-4 py-2.5 rounded-xl bg-[#F7F1E1] text-xs font-bold text-[#1F2D3D]"
+              >
+                Close
+              </button>
+              {isHost && (
+                <button
+                  type="button"
+                  disabled={loadingAction === 'config' || isCountdownLocked}
+                  onClick={() => void handleSaveHostConfig(selectedRoleIds, cycles, maxPlayersInput)}
+                  className="px-5 py-2.5 rounded-xl bg-[#1F2D3D] text-[#F7F1E1] text-xs font-extrabold disabled:opacity-50"
+                >
+                  {loadingAction === 'config' ? 'Saving...' : 'Save Settings'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Independent Sound Settings Modal */}

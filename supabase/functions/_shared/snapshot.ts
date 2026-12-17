@@ -135,6 +135,7 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
     roomId: room.id,
     roomCode: room.code,
     roomName: room.name,
+    maxPlayers: room.max_players ?? 15,
     isRoomClosed: Boolean(room.is_closed),
     hostMemberId: room.host_member_id,
     gameId: game.id,

@@ -58,6 +58,7 @@ export class SupabaseTransport implements GameTransport {
     actorMemberId: string;
     roles: GameRole[];
     totalCycles: number;
+    maxPlayers?: number;
     settings: Partial<GameSettings>;
   }) {
     return invokeFunction<RoomSnapshot>('game-control', { action: 'configure', ...input });
