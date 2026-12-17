@@ -93,6 +93,7 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
   ]);
 
   let papers: any[] = [];
+  let revealedAssignments: any[] = [];
   if (roundRaw) {
     const { data: papersRaw } = await admin
       .from('round_papers')
@@ -104,6 +105,21 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
       pickedByMemberId: p.picked_by_member_id,
       pickedAt: p.picked_at,
     }));
+
+    if (roundRaw.phase === 'public_reveal' || roundRaw.phase === 'completed') {
+      const { data: revRaw } = await admin
+        .from('player_role_assignments')
+        .select('member_id, game_roles!inner(name_ml, points, is_police, is_thief)')
+        .eq('round_id', roundRaw.id)
+        .not('revealed_at', 'is', null);
+      revealedAssignments = (revRaw ?? []).map((r) => ({
+        memberId: r.member_id,
+        roleNameMl: r.game_roles?.name_ml ?? '',
+        points: r.game_roles?.points ?? 0,
+        isPolice: Boolean(r.game_roles?.is_police),
+        isThief: Boolean(r.game_roles?.is_thief),
+      }));
+    }
   }
 
   return {
@@ -174,6 +190,7 @@ export async function buildRoomSnapshot(admin: any, roomId: string) {
         }
       : null,
     papers,
+    revealedAssignments,
     scores: (scoresRaw ?? []).map((s) => ({
       roundId: s.round_id,
       memberId: s.member_id,

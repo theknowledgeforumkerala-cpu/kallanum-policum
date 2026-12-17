@@ -27,6 +27,13 @@ export interface RoomSnapshot {
   currentRound: RoundState | null;
   papers: RoundPaperSlot[];
   scores: ScoreRecord[];
+  revealedAssignments?: Array<{
+    memberId: string;
+    roleNameMl: string;
+    points: number;
+    isPolice: boolean;
+    isThief: boolean;
+  }>;
   events: GameEventRecord[];
   leaderboard: Record<string, LeaderboardEntry>;
 }
