@@ -416,6 +416,7 @@ export function useAudioVoiceChat({
     let stopped = false;
     let stream: MediaStream | null = null;
     let rafId = 0;
+    let audioCtx: AudioContext | null = null;
 
     navigator.mediaDevices
       .getUserMedia({
@@ -435,9 +436,9 @@ export function useAudioVoiceChat({
           window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const src = ctx.createMediaStreamSource(s);
-        const analyser = ctx.createAnalyser();
+        audioCtx = new AudioCtx();
+        const src = audioCtx.createMediaStreamSource(s);
+        const analyser = audioCtx.createAnalyser();
         analyser.fftSize = 256;
         src.connect(analyser);
         const data = new Uint8Array(analyser.frequencyBinCount);
@@ -461,6 +462,7 @@ export function useAudioVoiceChat({
       stopped = true;
       cancelAnimationFrame(rafId);
       if (stream) stream.getTracks().forEach((t) => t.stop());
+      if (audioCtx) audioCtx.close().catch(() => {});
     };
   }, [enabled, micOn]);
 

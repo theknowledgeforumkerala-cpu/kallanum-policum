@@ -51,32 +51,39 @@ Deno.serve(async (req) => {
       .is('revealed_at', null);
 
     if ((unrevealed ?? 0) === 0) {
-      const { data: assignments } = await admin
-        .from('player_role_assignments')
-        .select('member_id, game_role_id, game_roles!inner(points, is_police, is_thief)')
-        .eq('round_id', round.id);
-
-      const outcome = round.guess_outcome ?? 'no_guess';
-      const rows = (assignments ?? []).map((a) => {
-        let awarded = a.game_roles.points;
-        if (a.game_roles.is_police) awarded = outcome === 'correct' ? 100 : 0;
-        else if (a.game_roles.is_thief) awarded = outcome === 'correct' ? 0 : 100;
-
-        return {
-          game_id: round.game_id,
-          round_id: round.id,
-          member_id: a.member_id,
-          game_role_id: a.game_role_id,
-          base_points: a.game_roles.points,
-          awarded_points: awarded,
-        };
-      });
-
-      await admin.from('score_history').insert(rows);
-      await admin
+      // Atomic phase transition prevents duplicate score_history rows on simultaneous final reveals
+      const { data: completedRound } = await admin
         .from('rounds')
         .update({ phase: 'completed', completed_at: nowIso })
-        .eq('id', round.id);
+        .eq('id', round.id)
+        .eq('phase', 'public_reveal')
+        .select('id')
+        .maybeSingle();
+
+      if (completedRound) {
+        const { data: assignments } = await admin
+          .from('player_role_assignments')
+          .select('member_id, game_role_id, game_roles!inner(points, is_police, is_thief)')
+          .eq('round_id', round.id);
+
+        const outcome = round.guess_outcome ?? 'no_guess';
+        const rows = (assignments ?? []).map((a) => {
+          let awarded = a.game_roles.points;
+          if (a.game_roles.is_police) awarded = outcome === 'correct' ? 100 : 0;
+          else if (a.game_roles.is_thief) awarded = outcome === 'correct' ? 0 : 100;
+
+          return {
+            game_id: round.game_id,
+            round_id: round.id,
+            member_id: a.member_id,
+            game_role_id: a.game_role_id,
+            base_points: a.game_roles.points,
+            awarded_points: awarded,
+          };
+        });
+
+        await admin.from('score_history').insert(rows);
+      }
     }
 
     const snapshot = await buildRoomSnapshot(admin, roomId);

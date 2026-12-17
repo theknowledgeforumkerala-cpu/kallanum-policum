@@ -53,14 +53,25 @@ Deno.serve(async (req) => {
         .filter(([, total]) => total === maxScore)
         .map(([id]) => id);
 
-      await admin
+      // Atomic guard: only complete and update leaderboard once
+      const { data: completedGame } = await admin
         .from('games')
         .update({
           status: 'completed',
           winner_member_ids: winners,
           completed_at: new Date().toISOString(),
         })
-        .eq('id', game.id);
+        .eq('id', game.id)
+        .neq('status', 'completed')
+        .select('id')
+        .maybeSingle();
+
+      if (!completedGame) {
+        const snapshot = await buildRoomSnapshot(admin, roomId);
+        return new Response(JSON.stringify(snapshot), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
 
       // Update persistent room_leaderboard statistics from actual saved game results
       const { data: roundsInGame } = await admin.from('rounds').select('id').eq('game_id', game.id);
@@ -126,19 +137,25 @@ Deno.serve(async (req) => {
     const nextCycle = Math.floor(zeroIdx / playerCount) + 1;
     const nextFolder = activePlayers[zeroIdx % playerCount].member_id;
 
-    await admin
+    // Atomic guard: prevent duplicate round creation on double-tap
+    const { data: advancedGame } = await admin
       .from('games')
       .update({ current_round_number: nextRoundNumber, current_cycle: nextCycle })
-      .eq('id', game.id);
+      .eq('id', game.id)
+      .eq('current_round_number', game.current_round_number)
+      .select('id')
+      .maybeSingle();
 
-    await admin.from('rounds').insert({
-      game_id: game.id,
-      round_number: nextRoundNumber,
-      cycle_number: nextCycle,
-      folder_member_id: nextFolder,
-      phase: 'fold_shake_drop',
-      fold_state: 'idle',
-    });
+    if (advancedGame) {
+      await admin.from('rounds').insert({
+        game_id: game.id,
+        round_number: nextRoundNumber,
+        cycle_number: nextCycle,
+        folder_member_id: nextFolder,
+        phase: 'fold_shake_drop',
+        fold_state: 'idle',
+      });
+    }
 
     const snapshot = await buildRoomSnapshot(admin, roomId);
     return new Response(JSON.stringify(snapshot), {

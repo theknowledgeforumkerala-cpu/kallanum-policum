@@ -398,6 +398,9 @@ export default function StationeryGame() {
   const lastRoundIdRef = useRef<string | null>(null);
   const prevHostMutedRef = useRef<boolean>(false);
   const prevGameStatusRef = useRef<string | null>(null);
+  const refreshTimerRef = useRef<number | null>(null);
+  const refreshInFlightRef = useRef<boolean>(false);
+  const actionLockRef = useRef<boolean>(false);
 
   useEffect(() => {
     audio.paperEnabled = soundSettings.paperSounds;
@@ -472,13 +475,14 @@ export default function StationeryGame() {
     }
   }, [snapshot?.currentRound?.id]);
 
-  // Live Supabase Realtime subscription + lightweight fallback sync
+  // Live Supabase Realtime subscription + debounced fallback sync (no event flooding)
   const refreshSnapshot = useCallback(async (code: string) => {
+    if (refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
     try {
       const snap = await transport.getSnapshot({ roomCode: code });
       setSnapshot((prev) => {
         if (!prev) return snap;
-        // Preserve known avatarUrls if an edge function returns a partial member object
         const prevAvatars = new Map(prev.members.map((m) => [m.id, m.avatarUrl]));
         return {
           ...snap,
@@ -490,8 +494,23 @@ export default function StationeryGame() {
       });
     } catch {
       // Transient network error handled by connection monitor
+    } finally {
+      refreshInFlightRef.current = false;
     }
   }, []);
+
+  const scheduleRefresh = useCallback(
+    (code: string) => {
+      if (refreshTimerRef.current) {
+        window.clearTimeout(refreshTimerRef.current);
+      }
+      refreshTimerRef.current = window.setTimeout(() => {
+        refreshTimerRef.current = null;
+        void refreshSnapshot(code);
+      }, 120);
+    },
+    [refreshSnapshot]
+  );
 
   useEffect(() => {
     if (!snapshot?.roomId || !snapshot?.roomCode) return;
@@ -502,34 +521,39 @@ export default function StationeryGame() {
       return;
     }
 
+    const code = snapshot.roomCode;
     const channel = client
       .channel(`room:${snapshot.roomId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'games', filter: `room_id=eq.${snapshot.roomId}` }, () => {
-        void refreshSnapshot(snapshot.roomCode);
+        scheduleRefresh(code);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'room_members', filter: `room_id=eq.${snapshot.roomId}` }, () => {
-        void refreshSnapshot(snapshot.roomCode);
+        scheduleRefresh(code);
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'rounds' }, () => {
-        void refreshSnapshot(snapshot.roomCode);
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rounds', filter: `game_id=eq.${snapshot.gameId}` }, () => {
+        scheduleRefresh(code);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'score_history', filter: `game_id=eq.${snapshot.gameId}` }, () => {
+        scheduleRefresh(code);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'round_papers' }, () => {
-        void refreshSnapshot(snapshot.roomCode);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'score_history' }, () => {
-        void refreshSnapshot(snapshot.roomCode);
+        scheduleRefresh(code);
       })
       .subscribe();
 
     const pollId = window.setInterval(() => {
-      void refreshSnapshot(snapshot.roomCode);
-    }, 3000);
+      void refreshSnapshot(code);
+    }, 10000);
 
     return () => {
       window.clearInterval(pollId);
+      if (refreshTimerRef.current) {
+        window.clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = null;
+      }
       client.removeChannel(channel);
     };
-  }, [refreshSnapshot, snapshot?.roomCode, snapshot?.roomId]);
+  }, [refreshSnapshot, scheduleRefresh, snapshot?.gameId, snapshot?.roomCode, snapshot?.roomId]);
 
   // Server-authoritative heartbeat & host connection tick
   useEffect(() => {
@@ -958,7 +982,8 @@ export default function StationeryGame() {
   };
 
   const handleTurnAction = async (action: 'fold' | 'shake' | 'drop') => {
-    if (!snapshot || !memberId) return;
+    if (!snapshot || !memberId || actionLockRef.current) return;
+    actionLockRef.current = true;
     if (action === 'fold') audio.playClose();
     if (action === 'shake') audio.playShake();
     if (action === 'drop') audio.playDrop();
@@ -973,12 +998,14 @@ export default function StationeryGame() {
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Turn action failed.');
     } finally {
+      actionLockRef.current = false;
       setLoadingAction(null);
     }
   };
 
   const handlePickPaper = async (paperIndex: number) => {
-    if (!snapshot || !memberId) return;
+    if (!snapshot || !memberId || actionLockRef.current) return;
+    actionLockRef.current = true;
     audio.playPick();
     setLoadingAction(`pick-${paperIndex}`);
     try {
@@ -994,6 +1021,7 @@ export default function StationeryGame() {
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not pick paper.');
     } finally {
+      actionLockRef.current = false;
       setLoadingAction(null);
     }
   };

@@ -1,6 +1,7 @@
 // @ts-nocheck — Deno Edge Function runtime
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
+import { authenticateMember } from '../_shared/auth.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -11,13 +12,17 @@ Deno.serve(async (req) => {
 
     const { data: game } = await admin
       .from('games')
-      .select('id, rooms!inner(host_member_id)')
+      .select('id, room_id, rooms!inner(host_member_id)')
       .eq('id', gameId)
       .single();
 
-    if (!game || actorMemberId !== game.rooms.host_member_id) {
-      return new Response(JSON.stringify({ error: 'Only the Host can record score corrections' }), {
-        status: 403,
+    const authCheck = game
+      ? await authenticateMember(admin, req, game.room_id, actorMemberId)
+      : { error: 'Game not found', status: 404 };
+
+    if (authCheck.error || !game || actorMemberId !== game.rooms.host_member_id) {
+      return new Response(JSON.stringify({ error: authCheck.error || 'Only the Host can record score corrections' }), {
+        status: authCheck.status ?? 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }

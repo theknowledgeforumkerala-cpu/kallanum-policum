@@ -60,7 +60,21 @@ Deno.serve(async (req) => {
     }
 
     if (action !== 'drop') {
-      await admin.from('rounds').update({ fold_state: expected.next }).eq('id', round.id);
+      const { data: updatedRound } = await admin
+        .from('rounds')
+        .update({ fold_state: expected.next })
+        .eq('id', round.id)
+        .eq('fold_state', round.fold_state)
+        .select('id')
+        .maybeSingle();
+
+      if (!updatedRound) {
+        return new Response(JSON.stringify({ error: 'Action already processed' }), {
+          status: 409,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
       await admin.from('game_events').insert({
         game_id: round.game_id,
         round_id: round.id,
@@ -70,6 +84,23 @@ Deno.serve(async (req) => {
       });
       const snapshot = await buildRoomSnapshot(admin, roomId);
       return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Atomic transition from shaken -> picking so double-tap DROP never inserts duplicate papers
+    const { data: claimedDrop } = await admin
+      .from('rounds')
+      .update({ fold_state: 'dropped', phase: 'picking' })
+      .eq('id', round.id)
+      .eq('fold_state', 'shaken')
+      .eq('phase', 'fold_shake_drop')
+      .select('id')
+      .maybeSingle();
+
+    if (!claimedDrop) {
+      return new Response(JSON.stringify({ error: 'Drop already processed' }), {
+        status: 409,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
@@ -103,11 +134,6 @@ Deno.serve(async (req) => {
         paper_index: idx,
       }))
     );
-
-    await admin
-      .from('rounds')
-      .update({ fold_state: 'dropped', phase: 'picking' })
-      .eq('id', round.id);
 
     await admin.from('game_events').insert({
       game_id: round.game_id,

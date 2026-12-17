@@ -2,6 +2,7 @@
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
 import { buildRoomSnapshot } from '../_shared/snapshot.ts';
+import { authenticateMember } from '../_shared/auth.ts';
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -254,9 +255,10 @@ Deno.serve(async (req) => {
       const code = String(body.roomCode ?? '').trim().toUpperCase();
       const { actorMemberId } = body;
       const { data: room } = await admin.from('rooms').select('*').eq('code', code).single();
-      if (!room || room.host_member_id !== actorMemberId) {
-        return new Response(JSON.stringify({ error: 'Only the Host can close the room.' }), {
-          status: 403,
+      const authCheck = room ? await authenticateMember(admin, req, room.id, actorMemberId) : { error: 'Room not found', status: 404 };
+      if (authCheck.error || !room || room.host_member_id !== actorMemberId) {
+        return new Response(JSON.stringify({ error: authCheck.error || 'Only the Host can close the room.' }), {
+          status: authCheck.status ?? 403,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
@@ -302,9 +304,10 @@ Deno.serve(async (req) => {
       const code = String(body.roomCode ?? '').trim().toUpperCase();
       const { actorMemberId, targetMemberId, muted } = body;
       const { data: room } = await admin.from('rooms').select('*').eq('code', code).single();
-      if (!room || room.host_member_id !== actorMemberId) {
-        return new Response(JSON.stringify({ error: 'Only the Host can mute players.' }), {
-          status: 403,
+      const authCheck = room ? await authenticateMember(admin, req, room.id, actorMemberId) : { error: 'Room not found', status: 404 };
+      if (authCheck.error || !room || room.host_member_id !== actorMemberId) {
+        return new Response(JSON.stringify({ error: authCheck.error || 'Only the Host can mute players.' }), {
+          status: authCheck.status ?? 403,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
@@ -347,9 +350,10 @@ Deno.serve(async (req) => {
         });
       }
       const { data: room } = await admin.from('rooms').select('*').eq('code', code).single();
-      if (!room || room.host_member_id !== actorMemberId) {
-        return new Response(JSON.stringify({ error: 'Only the Host can kick players.' }), {
-          status: 403,
+      const authCheck = room ? await authenticateMember(admin, req, room.id, actorMemberId) : { error: 'Room not found', status: 404 };
+      if (authCheck.error || !room || room.host_member_id !== actorMemberId) {
+        return new Response(JSON.stringify({ error: authCheck.error || 'Only the Host can kick players.' }), {
+          status: authCheck.status ?? 403,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
@@ -408,6 +412,13 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
+      const authCheck = await authenticateMember(admin, req, room.id, memberId);
+      if (authCheck.error) {
+        return new Response(JSON.stringify({ error: authCheck.error }), {
+          status: authCheck.status ?? 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
       const nowIso = new Date().toISOString();
       await admin
         .from('room_members')
@@ -447,9 +458,10 @@ Deno.serve(async (req) => {
       const code = String(body.roomCode ?? '').trim().toUpperCase();
       const { actorMemberId, targetMemberId } = body;
       const { data: room } = await admin.from('rooms').select('*').eq('code', code).single();
-      if (!room || room.host_member_id !== actorMemberId) {
-        return new Response(JSON.stringify({ error: 'Only the Host can transfer host privileges.' }), {
-          status: 403,
+      const authCheck = room ? await authenticateMember(admin, req, room.id, actorMemberId) : { error: 'Room not found', status: 404 };
+      if (authCheck.error || !room || room.host_member_id !== actorMemberId) {
+        return new Response(JSON.stringify({ error: authCheck.error || 'Only the Host can transfer host privileges.' }), {
+          status: authCheck.status ?? 403,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }

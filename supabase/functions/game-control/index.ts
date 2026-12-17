@@ -217,23 +217,16 @@ Deno.serve(async (req) => {
               countdown_ends_at: null,
               is_join_locked: false,
             })
-            .eq('id', game.id);
+            .eq('id', game.id)
+            .in('status', ['start_countdown', 'ready_locked']);
           const snapshot = await buildRoomSnapshot(admin, roomId);
           return new Response(JSON.stringify(snapshot), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
         }
 
-        await admin.from('game_players').upsert(
-          active.map((m, idx) => ({
-            game_id: game.id,
-            member_id: m.id,
-            turn_order: idx,
-            display_name: m.player_profiles.display_name,
-          }))
-        );
-
-        await admin
+        // Atomic transition: only the single winning request launches Round 1
+        const { data: launchedGame } = await admin
           .from('games')
           .update({
             status: 'in_progress',
@@ -243,16 +236,31 @@ Deno.serve(async (req) => {
             total_rounds: active.length * game.total_cycles,
             started_at: new Date(now).toISOString(),
           })
-          .eq('id', game.id);
+          .eq('id', game.id)
+          .in('status', ['start_countdown', 'ready_locked'])
+          .select('id')
+          .maybeSingle();
 
-        await admin.from('rounds').insert({
-          game_id: game.id,
-          round_number: 1,
-          cycle_number: 1,
-          folder_member_id: active[0].id,
-          phase: 'fold_shake_drop',
-          fold_state: 'idle',
-        });
+        if (launchedGame) {
+          await admin.from('game_players').upsert(
+            active.map((m, idx) => ({
+              game_id: game.id,
+              member_id: m.id,
+              turn_order: idx,
+              display_name: m.player_profiles.display_name,
+            })),
+            { onConflict: 'game_id,member_id' }
+          );
+
+          await admin.from('rounds').insert({
+            game_id: game.id,
+            round_number: 1,
+            cycle_number: 1,
+            folder_member_id: active[0].id,
+            phase: 'fold_shake_drop',
+            fold_state: 'idle',
+          });
+        }
       }
 
       const snapshot = await buildRoomSnapshot(admin, roomId);

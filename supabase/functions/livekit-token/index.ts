@@ -1,6 +1,7 @@
 // @ts-nocheck — Deno Edge Function runtime
 import { corsHeaders } from '../_shared/cors.ts';
 import { createAdminClient } from '../_shared/supabaseAdmin.ts';
+import { authenticateMember } from '../_shared/auth.ts';
 
 async function signJwtHS256(payload: Record<string, unknown>, secret: string): Promise<string> {
   const enc = new TextEncoder();
@@ -33,6 +34,20 @@ Deno.serve(async (req) => {
     const admin = createAdminClient();
     const { roomId, memberId } = await req.json();
 
+    const authCheck = await authenticateMember(admin, req, roomId, memberId);
+    if (authCheck.error) {
+      return new Response(JSON.stringify({ error: authCheck.error }), {
+        status: authCheck.status ?? 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const { data: memberInfo } = await admin
+      .from('room_members')
+      .select('is_host_muted')
+      .eq('id', memberId)
+      .single();
+
     const { count } = await admin
       .from('room_members')
       .select('*', { count: 'exact', head: true })
@@ -61,9 +76,9 @@ Deno.serve(async (req) => {
         video: {
           room: roomId,
           roomJoin: true,
-          canPublish: true,
+          canPublish: !memberInfo?.is_host_muted,
           canSubscribe: true,
-          canPublishSources: ['microphone'],
+          canPublishSources: memberInfo?.is_host_muted ? [] : ['microphone'],
         },
       },
       apiSecret

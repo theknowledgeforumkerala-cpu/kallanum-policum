@@ -42,7 +42,15 @@ export function useRoomChat({
   }, [currentMemberId]);
 
   useEffect(() => {
-    if (!roomId) return;
+    if (!roomId) {
+      setMessages([]);
+      setUnreadCount(0);
+      setHasNewMessage(false);
+      return;
+    }
+    setMessages([]);
+    setUnreadCount(0);
+    setHasNewMessage(false);
     let supabase;
     try {
       supabase = getSupabaseClient();

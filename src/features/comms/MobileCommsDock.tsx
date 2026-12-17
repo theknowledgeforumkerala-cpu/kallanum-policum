@@ -250,7 +250,7 @@ export const MobileCommsDock = memo(function MobileCommsDock({
       {/* Text Chat Bottom Sheet / Drawer */}
       {chatOpen && (
         <div className="fixed inset-0 z-50 bg-black/35 flex items-end sm:items-center sm:justify-end sm:p-4">
-          <div className="w-full sm:max-w-md bg-[#FFFDF7] rounded-t-3xl sm:rounded-3xl border-2 border-[#1F2D3D]/20 shadow-2xl flex flex-col max-h-[75vh] sm:h-[520px] overflow-hidden animate-page">
+          <div className="w-full sm:max-w-md bg-[#FFFDF7] rounded-t-3xl sm:rounded-3xl border-2 border-[#1F2D3D]/20 shadow-2xl flex flex-col max-h-[70dvh] sm:h-[520px] overflow-hidden animate-page">
             <div className="px-4 py-3 border-b border-[#1F2D3D]/15 bg-[#F7F1E1] flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-[#2F6F73]" />
