@@ -7,6 +7,7 @@ import {
   UserCheck, EyeOff, ScrollText, Search, Scale, Feather, Stethoscope, Award, Compass
 } from 'lucide-react';
 import { MobileCommsDock } from '@/features/comms/MobileCommsDock';
+import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
 
 // ============================================================================
 // 1. WEB AUDIO API SOUND SYNTHESIZER (Tactile paper & fountain pen sounds)
@@ -157,6 +158,7 @@ const ROLE_LIBRARY = [
   { id: 'prince', name: 'Prince', ml: 'രാജകുമാരൻ', points: 600, icon: 'PR', color: '#C9972C', mandatory: false },
   { id: 'poet', name: 'Poet', ml: 'കവി', points: 180, icon: 'PT', color: '#1F2D3D', mandatory: false },
   { id: 'doctor', name: 'Doctor', ml: 'വൈദ്യൻ', points: 450, icon: 'DR', color: '#2F6F73', mandatory: false },
+  { id: 'sage', name: 'Sage', ml: 'മുനി', points: 420, icon: 'SG', color: '#2F6F73', mandatory: false },
   { id: 'baker', name: 'Baker', ml: 'അപ്പക്കാരൻ', points: 120, icon: 'BK', color: '#B84A39', mandatory: false },
 ];
 
@@ -170,6 +172,7 @@ const MANGLISH_MAP = {
   pattalam: 'പട്ടാളം',
   vaidyan: 'വൈദ്യൻ',
   kavi: 'കവി',
+  muni: 'മുനി',
 };
 
 const INITIAL_PLAYERS = [
@@ -635,7 +638,7 @@ export default function App() {
     const correct = confirmedSuspectId === thiefSlip?.pickedBy;
     const entries = players.map((p) => {
       const sl = slips.find((s) => s.pickedBy === p.id);
-      const role = ROLE_LIBRARY.find((r) => r.id === sl?.roleId) || { id: 'x', name: 'Citizen', icon: '📄', points: 0 };
+      const role = ROLE_LIBRARY.find((r) => r.id === sl?.roleId) || { id: 'custom', name: 'Citizen', icon: 'CT', points: 0 };
       let earned = role.points;
       if (role.id === 'police') earned = correct ? 100 : 0;
       if (role.id === 'thief') earned = correct ? 0 : 100;
@@ -773,6 +776,52 @@ export default function App() {
               </div>
             </div>
 
+            {/* Character Selection Library Cards */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/55">
+                  Character Library ({selectedRoles.length}/{players.length} Active)
+                </span>
+                <span className="text-[10px] font-semibold text-[#2F6F73]">Tap to swap roles</span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[240px] overflow-y-auto pr-1">
+                {ROLE_LIBRARY.map((r) => {
+                  const isSelected = selectedRoles.includes(r.id);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      disabled={locked || r.mandatory}
+                      onClick={() => {
+                        if (locked || r.mandatory) return;
+                        setSelectedRoles((prev) => {
+                          if (prev.includes(r.id)) return prev;
+                          const optionalIdx = prev.findIndex((id) => id !== 'police' && id !== 'thief');
+                          if (optionalIdx === -1) return prev;
+                          const next = [...prev];
+                          next[optionalIdx] = r.id;
+                          return next;
+                        });
+                      }}
+                      className={`rounded-2xl border p-2 flex flex-col items-center text-center transition ${
+                        isSelected
+                          ? 'bg-[#FFFDF7] border-[#2F6F73] ring-2 ring-[#2F6F73]/25 shadow-sm'
+                          : 'bg-[#F7F1E1]/55 border-[#1F2D3D]/15 opacity-75 hover:opacity-100'
+                      } ${r.mandatory ? 'cursor-default' : 'cursor-pointer'}`}
+                    >
+                      <CharacterIllustration roleId={r.id} roleName={r.name} size="md" className="mb-1" />
+                      <span className="text-[11px] font-extrabold text-[#1F2D3D] leading-tight truncate w-full">
+                        {r.name}
+                      </span>
+                      <span className="text-[10px] font-bold text-[#B84A39]">
+                        {r.id === 'police' || r.id === 'thief' ? '±100 pts' : `${r.points} pts`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Active Role Chips */}
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-[#1F2D3D]/55 mb-1.5">
@@ -784,9 +833,9 @@ export default function App() {
                   return (
                     <span
                       key={rid}
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F7F1E1] border border-[#1F2D3D]/15 text-[#1F2D3D]"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F7F1E1] border border-[#1F2D3D]/15 text-[#1F2D3D]"
                     >
-                      <RoleBadgeIcon id={r?.id} className="w-3.5 h-3.5" /> {r?.name}
+                      <CharacterIllustration roleId={r?.id} roleName={r?.name} size="xs" /> {r?.name}
                     </span>
                   );
                 })}
@@ -1170,8 +1219,8 @@ export default function App() {
             </div>
           ) : (
             <div className="animate-unfold">
-              <div className="flex justify-center mb-3 text-[#1F2D3D]">
-                <RoleBadgeIcon id={myRole?.id} className="w-12 h-12" />
+              <div className="flex justify-center mb-3">
+                <CharacterIllustration roleId={myRole?.id} roleName={myRole?.name} size="xl" />
               </div>
               <h2 className="text-2xl font-extrabold text-[#1F2D3D]">{myRole?.name}</h2>
               {myRole?.ml && <div className="font-ml text-xs font-bold text-[#B84A39] mt-0.5">{myRole.ml}</div>}
@@ -1195,7 +1244,12 @@ export default function App() {
                       </button>
                     ) : (
                       <div className="text-left space-y-2.5">
-                        <div className="text-xs font-bold text-[#1F2D3D] text-center">Select the suspected Thief:</div>
+                        <div className="flex items-center justify-center gap-2 rounded-xl bg-[#B84A39]/10 border border-[#B84A39]/25 px-3 py-1.5">
+                          <CharacterIllustration roleId="thief" roleName="Thief" size="xs" />
+                          <span className="text-xs font-bold text-[#1F2D3D]">
+                            Find the Thief (Select a player):
+                          </span>
+                        </div>
                         <div className="grid grid-cols-2 gap-2 max-h-[190px] overflow-y-auto">
                           {players
                             .filter((p) => p.id !== 'p1')
@@ -1209,7 +1263,9 @@ export default function App() {
                                     : 'bg-[#F7F1E1] border-[#1F2D3D]/15 hover:border-[#1F2D3D]/35'
                                 }`}
                               >
-                                <span className="text-xl">{p.avatar}</span>
+                                <span className="w-7 h-7 rounded-full bg-[#1F2D3D] text-[#F7F1E1] text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                                  {p.avatar}
+                                </span>
                                 <span className="text-xs font-bold text-[#1F2D3D] truncate">{p.name}</span>
                               </button>
                             ))}
@@ -1276,8 +1332,8 @@ export default function App() {
               </div>
               {isOpen ? (
                 <div className="animate-unfold py-1">
-                  <div className="flex justify-center mb-1.5 text-[#1F2D3D]">
-                    <RoleBadgeIcon id={role?.id} className="w-8 h-8" />
+                  <div className="flex justify-center mb-1.5">
+                    <CharacterIllustration roleId={role?.id} roleName={role?.name} size="lg" />
                   </div>
                   <div className="text-sm font-extrabold text-[#1F2D3D]">{role?.name}</div>
                   <div className="text-[11px] font-bold text-[#2F6F73] mt-0.5">
@@ -1376,12 +1432,19 @@ export default function App() {
             }`}
           >
             <div className="pl-11 pr-4 pt-3.5 pb-2 border-b border-[#1F2D3D]/15 flex items-center justify-between gap-2">
-              <div>
-                <div className="font-hand text-2xl font-bold text-[#1F2D3D] leading-none">
-                  Scorebook &middot; Round {String(roundNumber).padStart(2, '0')}
-                </div>
-                <div className="text-[10px] font-bold text-[#B84A39] uppercase tracking-wider mt-0.5">
-                  {isGuessCorrect ? 'Police caught Thief (+100)' : 'Thief escaped (+100)'}
+              <div className="flex items-center gap-2.5">
+                <CharacterIllustration
+                  roleId={isGuessCorrect ? 'police' : 'thief'}
+                  roleName={isGuessCorrect ? 'Police' : 'Thief'}
+                  size="sm"
+                />
+                <div>
+                  <div className="font-hand text-2xl font-bold text-[#1F2D3D] leading-none">
+                    Scorebook &middot; Round {String(roundNumber).padStart(2, '0')}
+                  </div>
+                  <div className="text-[10px] font-bold text-[#B84A39] uppercase tracking-wider mt-0.5">
+                    {isGuessCorrect ? 'Police caught Thief (+100)' : 'Thief escaped (+100)'}
+                  </div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -1543,7 +1606,14 @@ export default function App() {
                     .slice(0, 3)
                     .map((h, i) => (
                       <div key={i} className="flex items-center justify-between text-[11px] text-[#1F2D3D]/75">
-                        <span className="font-bold">Round {String(h.round).padStart(2, '0')}</span>
+                        <span className="font-bold flex items-center gap-1.5">
+                          <CharacterIllustration
+                            roleId={h.verdict.includes('Police') ? 'police' : 'thief'}
+                            roleName={h.verdict}
+                            size="xs"
+                          />
+                          Round {String(h.round).padStart(2, '0')}
+                        </span>
                         <span>{h.verdict}</span>
                       </div>
                     ))

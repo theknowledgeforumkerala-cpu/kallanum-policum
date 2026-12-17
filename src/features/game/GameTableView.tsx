@@ -2,6 +2,7 @@ import { Eye, Hand, Search, Sparkles } from 'lucide-react';
 import { ML } from '@/lib/i18n/ml';
 import { RealisticPaperTable } from '@/features/game/RealisticPaperTable';
 import { ConnectionBanner } from '@/features/comms/ConnectionBanner';
+import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
 import type { GameRole, TurnAction } from '@/lib/types/game';
 import type { RoomSnapshot } from '@/lib/transport/types';
 
@@ -113,6 +114,9 @@ export function GameTableView({
           <p className="text-[10px] uppercase tracking-widest text-[#3B5998] font-bold">
             PRIVATE ROLE CARD · രഹസ്യ കഥാപാത്രം
           </p>
+          <div className="flex justify-center py-1">
+            <CharacterIllustration roleName={mySecretRole.nameMl} size="xl" />
+          </div>
           <h3 className="text-3xl font-bold text-[#1E3A8A]" style={{ fontFamily: 'var(--font-ml)' }}>
             {mySecretRole.nameMl}
           </h3>
@@ -129,6 +133,7 @@ export function GameTableView({
       {round.phase === 'police_guess' && isPolice && (
         <div className="ruled-paper rounded-2xl border-2 border-[#1E3A8A] p-4 pl-11 space-y-3">
           <div className="flex items-center gap-2 font-bold text-[#1E3A8A]">
+            <CharacterIllustration roleId="thief" roleName="Thief" size="xs" />
             <Search className="w-5 h-5 text-[#B91C1C]" />
             <span>{ML.turn.policeGuessPrompt}</span>
           </div>

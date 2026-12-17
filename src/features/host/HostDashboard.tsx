@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Plus, Trash2, Shield, Sparkles, Settings2, Crown, Users } from 'lucide-react';
 import { convertManglishToMalayalam, getMalayalamSuggestions } from '@/lib/i18n/manglish';
 import { validateGameRoles } from '@/lib/game/stateMachine';
+import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
 import type { GameRole, GameSettings } from '@/lib/types/game';
 
 interface PresetRole {
@@ -164,7 +165,7 @@ export function HostDashboard({
               ))}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {PRESET_ROLES.filter((p) => p.category === activeCategory).map((preset) => {
                 const alreadyAdded = roles.some((r) => r.nameMl === preset.nameMl);
                 return (
@@ -173,10 +174,13 @@ export function HostDashboard({
                     type="button"
                     disabled={alreadyAdded || isLocked}
                     onClick={() => addRole(preset.nameMl, preset.defaultPoints)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#FAF5E8] border border-[#1E3A8A]/25 text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-white disabled:opacity-40"
+                    className="flex flex-col items-center gap-1 p-2.5 rounded-xl text-xs font-semibold bg-[#FAF5E8] border border-[#1E3A8A]/25 text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-white disabled:opacity-40 transition"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    {preset.nameMl} ({preset.defaultPoints})
+                    <CharacterIllustration roleId={preset.nameEn} roleName={preset.nameMl} size="md" />
+                    <span className="inline-flex items-center gap-1 font-bold">
+                      <Plus className="w-3 h-3" />
+                      {preset.nameMl} ({preset.defaultPoints})
+                    </span>
                   </button>
                 );
               })}
