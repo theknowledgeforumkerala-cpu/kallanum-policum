@@ -2,8 +2,20 @@ import { getSupabaseClient } from '@/lib/supabase/client';
 import type { GameRole, GameSettings, TurnAction } from '@/lib/types/game';
 import type { GameTransport, RoomSnapshot } from '@/lib/transport/types';
 
-async function invokeFunction<T>(name: string, body: Record<string, unknown>): Promise<T> {
+async function ensureAuthSession() {
   const client = getSupabaseClient();
+  const { data } = await client.auth.getSession();
+  if (!data.session) {
+    const { error } = await client.auth.signInAnonymously();
+    if (error) {
+      throw new Error(`Authentication failed: ${error.message}`);
+    }
+  }
+  return client;
+}
+
+async function invokeFunction<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  const client = await ensureAuthSession();
   const { data, error } = await client.functions.invoke<T>(name, { body });
   if (error) {
     throw new Error(error.message || `Edge function '${name}' failed.`);
