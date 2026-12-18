@@ -104,6 +104,18 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'tick') {
+      const { error: rpcErr } = await admin.rpc('rpc_tick_connections', {
+        p_room_id: roomId,
+        p_timeout_sec: 15,
+        p_grace_sec: 60,
+      });
+      if (!rpcErr) {
+        const snapshot = await buildRoomSnapshot(admin, roomId);
+        return new Response(JSON.stringify(snapshot), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
       const now = Date.now();
       const nowIso = new Date(now).toISOString();
       const timeoutMs = 15_000;

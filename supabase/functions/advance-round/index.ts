@@ -27,6 +27,18 @@ Deno.serve(async (req) => {
       });
     }
 
+    const { error: rpcErr } = await admin.rpc('rpc_advance_round_or_complete', {
+      p_game_id: game.id,
+      p_room_id: roomId,
+    });
+
+    if (!rpcErr) {
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const { data: activePlayers } = await admin
       .from('game_players')
       .select('member_id, turn_order')

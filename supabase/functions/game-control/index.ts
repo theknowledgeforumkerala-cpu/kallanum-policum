@@ -206,67 +206,69 @@ Deno.serve(async (req) => {
         game.countdown_ends_at &&
         now >= Date.parse(game.countdown_ends_at)
       ) {
-        const { data: active } = await admin
-          .from('room_members')
-          .select('id, turn_order, profile_id, player_profiles!inner(display_name)')
-          .eq('room_id', roomId)
-          .eq('is_spectator', false)
-          .neq('connection_status', 'removed_due_to_disconnect')
-          .order('turn_order', { ascending: true });
+        const { error: launchRpcErr } = await admin.rpc('rpc_launch_game_round_one', {
+          p_game_id: game.id,
+          p_room_id: roomId,
+        });
 
-        if (!active || active.length < 4) {
-          await admin
-            .from('games')
-            .update({
-              status: 'lobby',
-              countdown_started_at: null,
-              countdown_lock_at: null,
-              countdown_ends_at: null,
-              is_join_locked: false,
-            })
-            .eq('id', game.id)
-            .in('status', ['start_countdown', 'ready_locked']);
-          const snapshot = await buildRoomSnapshot(admin, roomId);
-          return new Response(JSON.stringify(snapshot), {
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
+        if (launchRpcErr) {
+          const { data: active } = await admin
+            .from('room_members')
+            .select('id, turn_order, profile_id, player_profiles!inner(display_name)')
+            .eq('room_id', roomId)
+            .eq('is_spectator', false)
+            .neq('connection_status', 'removed_due_to_disconnect')
+            .order('turn_order', { ascending: true });
 
-        // Atomic transition: only the single winning request launches Round 1
-        const { data: launchedGame } = await admin
-          .from('games')
-          .update({
-            status: 'in_progress',
-            is_join_locked: true,
-            current_round_number: 1,
-            active_player_count: active.length,
-            total_rounds: active.length * game.total_cycles,
-            started_at: new Date(now).toISOString(),
-          })
-          .eq('id', game.id)
-          .in('status', ['start_countdown', 'ready_locked'])
-          .select('id')
-          .maybeSingle();
+          if (!active || active.length < 4) {
+            await admin
+              .from('games')
+              .update({
+                status: 'lobby',
+                countdown_started_at: null,
+                countdown_lock_at: null,
+                countdown_ends_at: null,
+                is_join_locked: false,
+              })
+              .eq('id', game.id)
+              .in('status', ['start_countdown', 'ready_locked']);
+          } else {
+            const { data: launchedGame } = await admin
+              .from('games')
+              .update({
+                status: 'in_progress',
+                is_join_locked: true,
+                current_round_number: 1,
+                active_player_count: active.length,
+                total_rounds: active.length * game.total_cycles,
+                started_at: new Date(now).toISOString(),
+              })
+              .eq('id', game.id)
+              .in('status', ['start_countdown', 'ready_locked'])
+              .select('id')
+              .maybeSingle();
 
-        if (launchedGame) {
-          await admin.from('game_players').upsert(
-            active.map((m, idx) => ({
-              game_id: game.id,
-              member_id: m.id,
-              turn_order: idx,
-              display_name: m.player_profiles.display_name,
-            })),
-            { onConflict: 'game_id,member_id' }
-          );
+            if (launchedGame) {
+              await admin.from('game_players').upsert(
+                active.map((m, idx) => ({
+                  game_id: game.id,
+                  member_id: m.id,
+                  turn_order: idx,
+                  display_name: m.player_profiles.display_name,
+                })),
+                { onConflict: 'game_id,member_id' }
+              );
 
-          await admin.from('rounds').insert({
-            game_id: game.id,
-            round_number: 1,
-            cycle_number: 1,
-            folder_member_id: active[0].id,
-            phase: 'fold_shake_drop',
-            fold_state: 'idle',
-          });
+              await admin.from('rounds').insert({
+                game_id: game.id,
+                round_number: 1,
+                cycle_number: 1,
+                folder_member_id: active[0].id,
+                phase: 'fold_shake_drop',
+                fold_state: 'idle',
+              });
+            }
+          }
         }
       }
 

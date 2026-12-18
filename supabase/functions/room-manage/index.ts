@@ -4,6 +4,49 @@ import { createAdminClient } from '../_shared/supabaseAdmin.ts';
 import { buildRoomSnapshot } from '../_shared/snapshot.ts';
 import { authenticateMember } from '../_shared/auth.ts';
 
+async function enforceLiveKitParticipantMute(roomId: string, identity: string, muted: boolean) {
+  const livekitUrl = Deno.env.get('LIVEKIT_URL') ?? '';
+  const apiKey = Deno.env.get('LIVEKIT_API_KEY') ?? '';
+  const apiSecret = Deno.env.get('LIVEKIT_API_SECRET') ?? '';
+  if (!livekitUrl || !apiKey || !apiSecret) return;
+
+  try {
+    const httpBase = livekitUrl.replace(/^wss:\/\//i, 'https://').replace(/^ws:\/\//i, 'http://');
+    const enc = new TextEncoder();
+    const b64 = (obj: unknown) =>
+      btoa(JSON.stringify(obj)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+    const now = Math.floor(Date.now() / 1000);
+    const data = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({
+      iss: apiKey,
+      nbf: now,
+      exp: now + 120,
+      video: { room: roomId, roomAdmin: true },
+    })}`;
+    const key = await crypto.subtle.importKey('raw', enc.encode(apiSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', key, enc.encode(data));
+    const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+
+    await fetch(`${httpBase}/twirp/livekit.RoomService/UpdateParticipant`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${data}.${sigB64}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        room: roomId,
+        identity,
+        permission: {
+          can_subscribe: true,
+          can_publish: !muted,
+          can_publish_data: true,
+        },
+      }),
+    });
+  } catch {
+    // Non-fatal if participant is not currently connected to LiveKit
+  }
+}
+
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = new Uint8Array(6);
@@ -322,6 +365,9 @@ Deno.serve(async (req) => {
         .update({ is_host_muted: Boolean(muted) })
         .eq('room_id', room.id)
         .eq('id', targetMemberId);
+
+      // Immediately revoke/restore LiveKit publish permission for already-connected participants
+      await enforceLiveKitParticipantMute(room.id, targetMemberId, Boolean(muted));
 
       const { data: latestGame } = await admin
         .from('games')
