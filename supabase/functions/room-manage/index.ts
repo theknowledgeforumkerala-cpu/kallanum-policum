@@ -90,7 +90,14 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
-      await admin.rpc('rpc_expire_stale_rooms', { p_room_id: room.id }).catch(() => {});
+      try {
+        const { error: expireErr } = await admin.rpc('rpc_expire_stale_rooms', { p_room_id: room.id });
+        if (expireErr) {
+          // Non-fatal if lifecycle migration is not yet applied
+        }
+      } catch {
+        // Ignore unexpected RPC errors so snapshot still returns
+      }
       const snapshot = await buildRoomSnapshot(admin, room.id);
       return new Response(JSON.stringify(snapshot), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

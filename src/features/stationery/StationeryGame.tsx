@@ -513,6 +513,8 @@ export default function StationeryGame() {
           safeStorage.remove(SESSION_KEY);
           setSavedSession(null);
           setNoticeMsg('Your previous room was closed or no longer exists. Create a new room to play.');
+        } else {
+          setNoticeMsg('Could not restore room automatically. Tap your recent room below to rejoin.');
         }
       })
       .finally(() => {
@@ -1460,7 +1462,12 @@ export default function StationeryGame() {
             <span className="font-hand text-2xl font-bold text-[#1F2D3D]">Kallanum Policum</span>
           </div>
 
-          <div className="relative">
+          <div className="flex items-center gap-1.5 relative">
+            <ActivityNotificationsBar
+              toasts={activityToasts}
+              history={activityHistory}
+              onDismissToast={dismissActivityToast}
+            />
             <button
               type="button"
               onClick={() => setShowRoomMenu((o) => !o)}
