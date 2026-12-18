@@ -671,7 +671,8 @@ export default function StationeryGame() {
       void refreshSnapshot(roomCode);
     };
 
-    const handlePageHide = () => {
+    const handlePageHide = (e: PageTransitionEvent) => {
+      if (e.persisted) return;
       void transport.notifyDisconnect?.({ roomCode, memberId });
     };
 

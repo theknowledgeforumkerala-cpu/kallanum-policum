@@ -46,10 +46,9 @@ export function evaluateConnectionTick(
 
   const lastMs = Date.parse(member.lastHeartbeatAt);
   const elapsedMs = Math.max(0, nowMs - lastMs);
-  const effectiveTimeoutSec =
-    settings.isLobby && settings.isBackgrounded
-      ? (settings.lobbyBackgroundTimeoutSec ?? DEFAULT_LOBBY_BACKGROUND_TIMEOUT_SEC)
-      : settings.heartbeatTimeoutSec;
+  const effectiveTimeoutSec = settings.isLobby
+    ? (settings.lobbyBackgroundTimeoutSec ?? DEFAULT_LOBBY_BACKGROUND_TIMEOUT_SEC)
+    : settings.heartbeatTimeoutSec;
   const disconnectMs = effectiveTimeoutSec * 1000;
   const unstableMs = disconnectMs / 2;
 
