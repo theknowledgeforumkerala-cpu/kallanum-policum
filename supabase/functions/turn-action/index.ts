@@ -44,7 +44,26 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (round.phase !== 'fold_shake_drop' || round.folder_member_id !== memberId || round.is_paused_for_disconnect) {
+    if (round.folder_member_id !== memberId || round.is_paused_for_disconnect) {
+      return new Response(JSON.stringify({ error: 'Unauthorized or invalid turn phase' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Idempotent ack recovery if action already transitioned
+    const alreadyApplied =
+      (action === 'fold' && round.fold_state === 'folded') ||
+      (action === 'shake' && round.fold_state === 'shaken') ||
+      (action === 'drop' && round.phase === 'picking');
+    if (alreadyApplied) {
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (round.phase !== 'fold_shake_drop') {
       return new Response(JSON.stringify({ error: 'Unauthorized or invalid turn phase' }), {
         status: 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

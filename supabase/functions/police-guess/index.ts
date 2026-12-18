@@ -12,7 +12,26 @@ Deno.serve(async (req) => {
     const { roomCode, roundId, policeMemberId, guessedMemberId } = await req.json();
 
     const { roomId, round } = await resolveRoomContext(admin, { roomCode, roundId });
-    if (!roomId || !round || round.phase !== 'police_guess') {
+    if (!roomId || !round) {
+      return new Response(JSON.stringify({ error: 'Round not found' }), {
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Idempotent ack recovery if this exact police guess was already saved
+    if (
+      round.phase === 'public_reveal' &&
+      round.police_member_id === policeMemberId &&
+      round.police_guess_member_id === guessedMemberId
+    ) {
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (round.phase !== 'police_guess') {
       return new Response(JSON.stringify({ error: 'Round is not in police_guess phase' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

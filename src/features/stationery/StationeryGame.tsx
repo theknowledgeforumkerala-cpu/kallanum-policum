@@ -9,6 +9,8 @@ import {
   Pencil, ArrowLeft, Layers, Users, Camera, Trash2
 } from 'lucide-react';
 import { MobileCommsDock } from '@/features/comms/MobileCommsDock';
+import { FeatureErrorBoundary } from '@/features/comms/FeatureErrorBoundary';
+import { getDegradedPolicy, type NetworkHealth } from '@/lib/network/networkPriority';
 import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
 import { ConnectionBanner } from '@/features/comms/ConnectionBanner';
 import { VictoryScreen } from '@/features/game/VictoryScreen';
@@ -433,7 +435,16 @@ export default function StationeryGame() {
   const [pendingEntry, setPendingEntry] = useState<{ kind: 'create' | 'join'; code?: string } | null>(null);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [achievementToast, setAchievementToast] = useState<UnlockedAchievement | null>(null);
+  const [networkStatus, setNetworkStatus] = useState<{ health: NetworkHealth; pendingCount: number }>({
+    health: 'healthy',
+    pendingCount: 0,
+  });
+  const degradedPolicy = useMemo(() => getDegradedPolicy(networkStatus.health), [networkStatus.health]);
   const processedMatchIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    return transport.subscribeNetworkStatus((st) => setNetworkStatus(st));
+  }, []);
 
   // Host setup state
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>(['police', 'thief', 'king', 'queen']);
@@ -774,7 +785,7 @@ export default function StationeryGame() {
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) {
+    if (prefersReduced || degradedPolicy.pauseDecorativeAnimations) {
       setPenColIdx(activeMembers.length);
       return;
     }
@@ -2541,6 +2552,26 @@ export default function StationeryGame() {
       )}
 
       <main className="flex-1 flex flex-col w-full pb-20">
+        {page !== 'home' && (networkStatus.health !== 'healthy' || networkStatus.pendingCount > 0) && (
+          <div className="max-w-4xl mx-auto w-full px-4 pt-2">
+            <div
+              className={`rounded-xl px-3.5 py-2 text-xs font-bold flex items-center justify-between gap-2 border ${
+                networkStatus.health === 'offline'
+                  ? 'bg-[#B84A39]/12 border-[#B84A39]/40 text-[#B84A39]'
+                  : 'bg-[#C9972C]/15 border-[#C9972C]/45 text-[#1F2D3D]'
+              }`}
+              role="status"
+            >
+              <span>
+                {networkStatus.health === 'offline'
+                  ? 'Waiting for server connection — actions are not simulated offline.'
+                  : networkStatus.pendingCount > 0
+                    ? 'Confirming critical action with server...'
+                    : 'Gameplay connection unstable — optional effects paused.'}
+              </span>
+            </div>
+          </div>
+        )}
         {page === 'home' && renderHome()}
         {page === 'lobby' && renderLobby()}
         {page === 'gameplay' && renderGameplay()}
@@ -2584,33 +2615,50 @@ export default function StationeryGame() {
           />
         )}
         {['gameplay', 'picking', 'interrogation', 'popup', 'reveal', 'ledger'].includes(page) && snapshot && me && (
-          <ReactionBar
-            reactions={liveReactions}
-            memberNames={memberNameMap}
-            cooldownUntil={reactionCooldownUntil}
-            onReact={(kind) => {
-              if (sendLiveReaction(kind)) audio.playTap();
-            }}
-          />
+          <FeatureErrorBoundary featureName="LiveReactions">
+            {degradedPolicy.pauseReactions ? (
+              <div className="text-center text-[10px] font-bold text-[#7A828C] py-1">
+                Reactions paused on weak network
+              </div>
+            ) : (
+              <ReactionBar
+                reactions={liveReactions}
+                memberNames={memberNameMap}
+                cooldownUntil={reactionCooldownUntil}
+                onReact={(kind) => {
+                  if (sendLiveReaction(kind)) audio.playTap();
+                }}
+              />
+            )}
+          </FeatureErrorBoundary>
         )}
       </main>
 
       {page !== 'home' && snapshot && me && (
-        <MobileCommsDock
-          roomId={snapshot.roomId}
-          players={dockPlayers}
-          currentMemberId={me.id}
-          currentMemberName={me.displayName}
-          currentMemberAvatar={getInitials(me.displayName)}
-          isHost={isHost}
-          isHostMuted={Boolean(me.isHostMuted)}
-          voiceVolume={soundSettings.voiceVolume}
-          onHostMuteToggle={(targetId, muted) => void handleHostMuteToggle(targetId, muted)}
-          onHostKickClick={(targetId, name) => {
-            setKickTarget({ id: targetId, name });
-            setKickReason('AFK / Inactive');
-          }}
-        />
+        <FeatureErrorBoundary
+          featureName="VoiceAndChat"
+          fallback={
+            <div className="fixed bottom-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 text-[11px] font-bold text-[#7A828C]">
+              Voice/Chat unavailable — gameplay continues
+            </div>
+          }
+        >
+          <MobileCommsDock
+            roomId={snapshot.roomId}
+            players={dockPlayers}
+            currentMemberId={me.id}
+            currentMemberName={me.displayName}
+            currentMemberAvatar={getInitials(me.displayName)}
+            isHost={isHost}
+            isHostMuted={Boolean(me.isHostMuted)}
+            voiceVolume={soundSettings.voiceVolume}
+            onHostMuteToggle={(targetId, muted) => void handleHostMuteToggle(targetId, muted)}
+            onHostKickClick={(targetId, name) => {
+              setKickTarget({ id: targetId, name });
+              setKickReason('AFK / Inactive');
+            }}
+          />
+        </FeatureErrorBoundary>
       )}
 
       {/* Optional Selfie Modal before Creating or Joining a Room */}

@@ -29,12 +29,36 @@ Deno.serve(async (req) => {
 
     const { data: existingPick } = await admin
       .from('round_papers')
-      .select('id')
+      .select('id, paper_index')
       .eq('round_id', round.id)
       .eq('picked_by_member_id', memberId)
       .maybeSingle();
 
     if (existingPick) {
+      if (existingPick.paper_index === paperIndex) {
+        // Idempotent retry after lost acknowledgement: return already-assigned secret role + snapshot
+        const { data: secret } = await admin
+          .from('round_paper_secrets')
+          .select('game_role_id, game_roles!inner(id, name_ml, points, is_police, is_thief, slot_index)')
+          .eq('round_id', round.id)
+          .eq('paper_index', paperIndex)
+          .single();
+        const snapshot = await buildRoomSnapshot(admin, roomId);
+        return new Response(
+          JSON.stringify({
+            snapshot,
+            mySecretRole: {
+              id: secret.game_roles.id,
+              nameMl: secret.game_roles.name_ml,
+              points: secret.game_roles.points,
+              isPolice: secret.game_roles.is_police,
+              isThief: secret.game_roles.is_thief,
+              slotIndex: secret.game_roles.slot_index,
+            },
+          }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
       return new Response(JSON.stringify({ error: 'You already picked a paper' }), {
         status: 409,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

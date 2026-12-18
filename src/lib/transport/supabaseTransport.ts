@@ -1,8 +1,32 @@
 import { getSupabaseClient } from '@/lib/supabase/client';
+import {
+  executeWithCriticalRetry,
+  type NetworkHealth,
+} from '@/lib/network/networkPriority';
 import type { GameRole, GameSettings, TurnAction } from '@/lib/types/game';
 import type { GameTransport, RoomSnapshot } from '@/lib/transport/types';
 
 let sessionReadyPromise: Promise<void> | null = null;
+let currentHealth: NetworkHealth =
+  typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'healthy';
+let pendingCriticalCount = 0;
+const networkListeners = new Set<(status: { health: NetworkHealth; pendingCount: number }) => void>();
+
+function notifyNetworkListeners() {
+  const payload = { health: currentHealth, pendingCount: pendingCriticalCount };
+  for (const fn of networkListeners) fn(payload);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('offline', () => {
+    currentHealth = 'offline';
+    notifyNetworkListeners();
+  });
+  window.addEventListener('online', () => {
+    currentHealth = 'healthy';
+    notifyNetworkListeners();
+  });
+}
 
 async function ensureAuthSession() {
   const client = getSupabaseClient();
@@ -41,7 +65,52 @@ async function invokeFunction<T>(name: string, body: Record<string, unknown>): P
   return data as T;
 }
 
+async function invokeCriticalFunction<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    currentHealth = 'offline';
+    notifyNetworkListeners();
+    throw new Error('Server unreachable. Waiting for internet connection.');
+  }
+
+  pendingCriticalCount += 1;
+  notifyNetworkListeners();
+  const startedAt = Date.now();
+  try {
+    const { result } = await executeWithCriticalRetry(
+      (actionId) => invokeFunction<T>(name, { ...body, actionId }),
+      {
+        maxRetries: 2,
+        baseDelayMs: 550,
+        onRetry: () => {
+          currentHealth = 'degraded';
+          notifyNetworkListeners();
+        },
+      }
+    );
+    const rtt = Date.now() - startedAt;
+    currentHealth = rtt > 2500 ? 'degraded' : 'healthy';
+    return result;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (msg.includes('network') || msg.includes('fetch') || msg.includes('failed to send')) {
+      currentHealth = typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'degraded';
+    }
+    throw err;
+  } finally {
+    pendingCriticalCount = Math.max(0, pendingCriticalCount - 1);
+    notifyNetworkListeners();
+  }
+}
+
 export class SupabaseTransport implements GameTransport {
+  subscribeNetworkStatus(listener: (status: { health: NetworkHealth; pendingCount: number }) => void) {
+    networkListeners.add(listener);
+    listener({ health: currentHealth, pendingCount: pendingCriticalCount });
+    return () => {
+      networkListeners.delete(listener);
+    };
+  }
+
   createRoom(input: { roomName: string; displayName: string; avatarUrl?: string | null; maxPlayers?: number }) {
     return invokeFunction<{ roomCode: string; memberId: string; snapshot: RoomSnapshot }>(
       'room-manage',
@@ -119,11 +188,11 @@ export class SupabaseTransport implements GameTransport {
   }
 
   performTurnAction(input: { roomCode: string; memberId: string; action: TurnAction }) {
-    return invokeFunction<RoomSnapshot>('turn-action', input);
+    return invokeCriticalFunction<RoomSnapshot>('turn-action', input);
   }
 
   pickPaper(input: { roomCode: string; memberId: string; paperIndex: number }) {
-    return invokeFunction<{ snapshot: RoomSnapshot; mySecretRole: GameRole }>('pick-paper', input);
+    return invokeCriticalFunction<{ snapshot: RoomSnapshot; mySecretRole: GameRole }>('pick-paper', input);
   }
 
   submitPoliceGuess(input: {
@@ -131,27 +200,27 @@ export class SupabaseTransport implements GameTransport {
     policeMemberId: string;
     guessedMemberId: string;
   }) {
-    return invokeFunction<RoomSnapshot>('police-guess', input);
+    return invokeCriticalFunction<RoomSnapshot>('police-guess', input);
   }
 
   revealRole(input: { roomCode: string; memberId: string }) {
-    return invokeFunction<RoomSnapshot>('reveal-role', input);
+    return invokeCriticalFunction<RoomSnapshot>('reveal-role', input);
   }
 
   advanceRound(input: { roomCode: string; actorMemberId: string }) {
-    return invokeFunction<RoomSnapshot>('advance-round', input);
+    return invokeCriticalFunction<RoomSnapshot>('advance-round', input);
   }
 
   askInterrogation(input: { roomCode: string; memberId: string; question: string }) {
-    return invokeFunction<RoomSnapshot>('round-interrogation', { action: 'ask', ...input });
+    return invokeCriticalFunction<RoomSnapshot>('round-interrogation', { action: 'ask', ...input });
   }
 
   respondInterrogation(input: { roomCode: string; memberId: string; responseText: string }) {
-    return invokeFunction<RoomSnapshot>('round-interrogation', { action: 'respond', ...input });
+    return invokeCriticalFunction<RoomSnapshot>('round-interrogation', { action: 'respond', ...input });
   }
 
   advanceInterrogation(input: { roomCode: string; memberId: string }) {
-    return invokeFunction<RoomSnapshot>('round-interrogation', { action: 'advance', ...input });
+    return invokeCriticalFunction<RoomSnapshot>('round-interrogation', { action: 'advance', ...input });
   }
 
   submitSuspicion(input: { roomCode: string; memberId: string; suspectedMemberId: string }) {
