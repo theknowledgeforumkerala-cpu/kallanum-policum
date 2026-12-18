@@ -432,7 +432,20 @@ export default function StationeryGame() {
   const [kickReason, setKickReason] = useState('AFK / Inactive');
   const [copiedCode, setCopiedCode] = useState(false);
   const [selfieDataUrl, setSelfieDataUrl] = useState<string | null>(null);
-  const [pendingEntry, setPendingEntry] = useState<{ kind: 'create' | 'join'; code?: string } | null>(null);
+  const [pendingEntry, setPendingEntry] = useState<{ kind: 'create' | 'join'; code?: string } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const inviteCode = (params.get('room') || '').trim().toUpperCase();
+    if (!inviteCode) return null;
+    try {
+      const raw = safeStorage.get(SESSION_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.roomCode === inviteCode) return null;
+    } catch {
+      // ignore
+    }
+    return { kind: 'join', code: inviteCode };
+  });
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [achievementToast, setAchievementToast] = useState<UnlockedAchievement | null>(null);
   const [networkStatus, setNetworkStatus] = useState<{ health: NetworkHealth; pendingCount: number }>({
@@ -909,7 +922,19 @@ export default function StationeryGame() {
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        setSelfieDataUrl(canvas.toDataURL('image/jpeg', 0.78));
+        const compressed = canvas.toDataURL('image/jpeg', 0.78);
+        setSelfieDataUrl(compressed);
+        if (pendingEntry) {
+          if (!displayName.trim()) {
+            setErrorMsg('Please enter your name first.');
+            return;
+          }
+          if (pendingEntry.kind === 'create') {
+            void handleCreateRoom('private', compressed);
+          } else {
+            void handleJoinRoom(pendingEntry.code, compressed);
+          }
+        }
       };
       img.src = reader.result;
     };
@@ -1351,22 +1376,22 @@ export default function StationeryGame() {
   // 5. PAGE RENDERERS
   // ============================================================================
   const renderHome = () => (
-    <div className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-4 lg:py-6 flex flex-col justify-between animate-page">
-      <div className="flex items-center justify-between mb-6">
-        <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 shadow-sm">
-          <span className="w-7 h-7 rounded-full bg-[#2F6F73] text-white text-xs font-extrabold flex items-center justify-center">
+    <div className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-6 py-2.5 sm:py-4 lg:py-6 flex flex-col justify-between animate-page">
+      <div className="flex items-center justify-between gap-2 mb-2 sm:mb-5">
+        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 shadow-sm min-w-0">
+          <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#2F6F73] text-white text-[10px] sm:text-xs font-extrabold flex items-center justify-center shrink-0">
             {getInitials(displayName)}
           </span>
-          <div className="leading-tight">
-            <div className="text-xs font-extrabold text-[#1F2D3D]">{displayName.trim() || 'Guest Player'}</div>
-            <div className="text-[10px] text-[#1F2D3D]/55 font-semibold">Audio-Only Multiplayer</div>
+          <div className="leading-tight truncate">
+            <div className="text-[11px] sm:text-xs font-extrabold text-[#1F2D3D] truncate">{displayName.trim() || 'Guest Player'}</div>
+            <div className="hidden sm:block text-[10px] text-[#1F2D3D]/55 font-semibold">Audio-Only Multiplayer</div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setRecordsOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFFDF7] border border-[#C9972C]/50 text-xs font-bold text-[#1F2D3D] shadow-sm hover:bg-[#F7F1E1] transition"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-[#FFFDF7] border border-[#C9972C]/50 text-[11px] sm:text-xs font-bold text-[#1F2D3D] shadow-sm hover:bg-[#F7F1E1] transition"
           >
             <Trophy className="w-3.5 h-3.5 text-[#C9972C]" />
             My Records
@@ -1374,16 +1399,17 @@ export default function StationeryGame() {
           <button
             type="button"
             onClick={() => setShowSoundModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 text-xs font-bold text-[#1F2D3D] shadow-sm hover:bg-[#F7F1E1] transition"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 text-[11px] sm:text-xs font-bold text-[#1F2D3D] shadow-sm hover:bg-[#F7F1E1] transition"
+            aria-label="Sound Settings"
           >
             <Sliders className="w-3.5 h-3.5" />
-            Sound Settings
+            <span className="hidden sm:inline">Sound Settings</span>
           </button>
         </div>
       </div>
 
       {noticeMsg && (
-        <div className="mb-5 rounded-2xl bg-[#C9972C]/15 border border-[#C9972C]/45 px-4 py-3 text-xs font-bold text-[#1F2D3D] flex items-center justify-between gap-2">
+        <div className="mb-2 sm:mb-4 rounded-xl bg-[#C9972C]/15 border border-[#C9972C]/45 px-3 py-2 text-xs font-bold text-[#1F2D3D] flex items-center justify-between gap-2">
           <span>{noticeMsg}</span>
           <button type="button" onClick={() => setNoticeMsg(null)} className="text-[#1F2D3D]/60 hover:text-[#1F2D3D]">
             <X className="w-4 h-4" />
@@ -1391,20 +1417,20 @@ export default function StationeryGame() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-auto">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-6 lg:gap-8 items-center my-auto">
         <div className="lg:col-span-6 text-center lg:text-left">
-          <div className="flex justify-center lg:justify-start mb-3">
+          <div className="flex justify-center lg:justify-start mb-1 sm:mb-3">
             <img
               src="/assets/logo.png"
               alt="Kallanum Policum — The Nostalgia Party Game"
-              className="w-44 sm:w-52 h-auto object-contain rounded-2xl mix-blend-multiply"
+              className="w-28 sm:w-44 lg:w-52 h-auto object-contain rounded-2xl mix-blend-multiply"
             />
           </div>
-          <p className="mt-2 text-sm text-[#1F2D3D]/70 max-w-md mx-auto lg:mx-0 leading-relaxed">
+          <p className="mt-1 text-xs sm:text-sm text-[#1F2D3D]/70 max-w-md mx-auto lg:mx-0 leading-snug sm:leading-relaxed">
             Fold the paper chits, shake them up, drop them on the table, catch the thief, and keep score in the old ruled notebook.
           </p>
 
-          <div className="mt-8 flex items-center justify-center lg:justify-start">
+          <div className="hidden sm:flex mt-6 lg:mt-8 items-center justify-center lg:justify-start">
             <div className="relative flex items-center justify-center animate-float-slow">
               <div className="w-24 sm:w-28 bg-[#FFFDF7] rounded-2xl border border-[#1F2D3D]/15 p-2.5 paper-card-shadow -rotate-6 -mr-3 flex flex-col items-center">
                 <CharacterIllustration roleId="police" roleName="Police" size="md" />
@@ -1427,7 +1453,7 @@ export default function StationeryGame() {
           </div>
         </div>
 
-        <div className="lg:col-span-6 space-y-3.5 max-w-md w-full mx-auto">
+        <div className="lg:col-span-6 space-y-2.5 sm:space-y-3.5 max-w-md w-full mx-auto">
           {errorMsg && (
             <div className="rounded-xl bg-[#B84A39]/12 border border-[#B84A39]/35 px-3.5 py-2.5 text-xs font-bold text-[#B84A39] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1449,7 +1475,7 @@ export default function StationeryGame() {
             </div>
           )}
 
-          <div className="bg-[#FFFDF7] rounded-2xl border border-[#1F2D3D]/15 p-4 paper-card-shadow space-y-3">
+          <div className="bg-[#FFFDF7] rounded-2xl border border-[#1F2D3D]/15 p-3 sm:p-4 paper-card-shadow space-y-2.5">
             <div>
               <label className="block text-[10px] font-extrabold uppercase tracking-wider text-[#1F2D3D]/60 mb-1">
                 Your Name
@@ -1460,7 +1486,7 @@ export default function StationeryGame() {
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="Enter your name"
                 maxLength={24}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-sm font-semibold text-[#1F2D3D] focus:outline-none focus:ring-2 focus:ring-[#2F6F73]/40"
+                className="w-full px-3 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-sm font-semibold text-[#1F2D3D] focus:outline-none focus:ring-2 focus:ring-[#2F6F73]/40"
               />
             </div>
 
@@ -1474,7 +1500,7 @@ export default function StationeryGame() {
                 onChange={(e) => setRoomNameInput(e.target.value)}
                 placeholder="Family Room"
                 maxLength={32}
-                className="w-full px-3.5 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-sm text-[#1F2D3D] focus:outline-none focus:ring-2 focus:ring-[#2F6F73]/40"
+                className="w-full px-3 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-sm text-[#1F2D3D] focus:outline-none focus:ring-2 focus:ring-[#2F6F73]/40"
               />
             </div>
 
@@ -1482,14 +1508,14 @@ export default function StationeryGame() {
               type="button"
               disabled={loadingAction !== null}
               onClick={requestCreateRoom}
-              className="w-full py-3.5 rounded-2xl bg-[#1F2D3D] text-[#F7F1E1] font-extrabold text-sm tracking-wide shadow-lg hover:bg-[#2a3b4f] active:scale-[0.98] transition flex items-center justify-center gap-2 disabled:opacity-60"
+              className="w-full py-2.5 sm:py-3.5 rounded-2xl bg-[#1F2D3D] text-[#F7F1E1] font-extrabold text-sm tracking-wide shadow-lg hover:bg-[#2a3b4f] active:scale-[0.98] transition flex items-center justify-center gap-2 disabled:opacity-60"
             >
               {loadingAction === 'create' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-current" />}
               Create Room
             </button>
           </div>
 
-          <div className="bg-[#FFFDF7] rounded-2xl border border-[#1F2D3D]/15 p-4 paper-card-shadow space-y-2.5">
+          <div className="bg-[#FFFDF7] rounded-2xl border border-[#1F2D3D]/15 p-3 sm:p-4 paper-card-shadow space-y-2">
             <label className="block text-[10px] font-extrabold uppercase tracking-wider text-[#1F2D3D]/60">
               Join Existing Room
             </label>
@@ -2551,7 +2577,7 @@ export default function StationeryGame() {
         </div>
       )}
 
-      <main className="flex-1 flex flex-col w-full pb-20">
+      <main className={`flex-1 flex flex-col w-full ${page === 'home' ? 'pb-2' : 'pb-20'}`}>
         {page !== 'home' && (networkStatus.health !== 'healthy' || networkStatus.pendingCount > 0) && (
           <div className="max-w-4xl mx-auto w-full px-4 pt-2">
             <div
@@ -2661,19 +2687,45 @@ export default function StationeryGame() {
         </FeatureErrorBoundary>
       )}
 
-      {/* Optional Selfie Modal before Creating or Joining a Room */}
+      {/* Optional Selfie Modal before Creating or Joining a Room (Upload or Skip only) */}
       {pendingEntry && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-[#FFFDF7] rounded-3xl border-2 border-[#1F2D3D]/20 p-5 shadow-2xl space-y-4 text-center animate-page">
             <div className="flex items-center justify-between border-b border-[#1F2D3D]/15 pb-2.5">
               <div className="flex items-center gap-2">
                 <Camera className="w-4 h-4 text-[#2F6F73]" />
-                <h3 className="font-bold text-sm text-[#1F2D3D]">Add a Selfie? (Optional)</h3>
+                <h3 className="font-bold text-sm text-[#1F2D3D]">
+                  {pendingEntry.kind === 'join' && pendingEntry.code
+                    ? `Upload Selfie • Room ${pendingEntry.code}`
+                    : 'Upload Selfie (Optional)'}
+                </h3>
               </div>
-              <button type="button" onClick={() => setPendingEntry(null)}>
+              <button type="button" onClick={() => setPendingEntry(null)} aria-label="Close selfie prompt">
                 <X className="w-4 h-4 text-[#1F2D3D]" />
               </button>
             </div>
+
+            {pendingEntry.kind === 'join' && (
+              <div className="text-left">
+                <label className="block text-[10px] font-extrabold uppercase tracking-wider text-[#1F2D3D]/60 mb-1">
+                  Your Name
+                </label>
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Enter your name"
+                  maxLength={24}
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-sm font-semibold text-[#1F2D3D] focus:outline-none focus:ring-2 focus:ring-[#2F6F73]/40"
+                />
+              </div>
+            )}
+
+            {errorMsg && (
+              <div className="rounded-xl bg-[#B84A39]/12 border border-[#B84A39]/35 px-3 py-2 text-xs font-bold text-[#B84A39]">
+                {errorMsg}
+              </div>
+            )}
 
             <div className="flex flex-col items-center gap-3">
               <div className="w-24 h-24 rounded-full border-2 border-[#2F6F73] bg-[#F7F1E1] overflow-hidden flex items-center justify-center text-xl font-extrabold text-[#1F2D3D] shadow-inner">
@@ -2685,13 +2737,14 @@ export default function StationeryGame() {
               </div>
 
               <div className="flex items-center gap-2">
-                <label className="px-4 py-2 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/20 text-xs font-bold text-[#1F2D3D] cursor-pointer hover:bg-[#EFE7D3] inline-flex items-center gap-1.5">
-                  <Camera className="w-3.5 h-3.5" />
-                  {selfieDataUrl ? 'Change Selfie' : 'Take / Choose Selfie'}
+                <label className="px-5 py-2.5 rounded-xl bg-[#1F2D3D] text-[#F7F1E1] text-xs font-extrabold cursor-pointer hover:bg-[#2a3b4f] inline-flex items-center gap-2 shadow-md">
+                  {loadingAction ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+                  {loadingAction ? 'Entering Room...' : 'Upload Selfie'}
                   <input
                     type="file"
                     accept="image/*"
                     capture="user"
+                    disabled={loadingAction !== null}
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
@@ -2711,11 +2764,11 @@ export default function StationeryGame() {
                 )}
               </div>
               <p className="text-[11px] text-[#1F2D3D]/60">
-                Your selfie appears on your player avatar in the room. You can skip this anytime.
+                Upload a selfie to enter immediately, or tap Skip below.
               </p>
             </div>
 
-            <div className="flex gap-2 pt-1">
+            <div className="pt-1">
               <button
                 type="button"
                 disabled={loadingAction !== null}
@@ -2726,24 +2779,9 @@ export default function StationeryGame() {
                     void handleJoinRoom(pendingEntry.code, null);
                   }
                 }}
-                className="flex-1 py-3 rounded-xl bg-[#F7F1E1] text-xs font-bold text-[#1F2D3D] hover:bg-[#EFE7D3] disabled:opacity-50"
+                className="w-full py-3 rounded-xl bg-[#F7F1E1] border border-[#1F2D3D]/15 text-xs font-extrabold text-[#1F2D3D] hover:bg-[#EFE7D3] disabled:opacity-50"
               >
-                Skip
-              </button>
-              <button
-                type="button"
-                disabled={loadingAction !== null}
-                onClick={() => {
-                  if (pendingEntry.kind === 'create') {
-                    void handleCreateRoom('private', selfieDataUrl);
-                  } else {
-                    void handleJoinRoom(pendingEntry.code, selfieDataUrl);
-                  }
-                }}
-                className="flex-1 py-3 rounded-xl bg-[#1F2D3D] text-[#F7F1E1] text-xs font-extrabold disabled:opacity-50 flex items-center justify-center gap-1.5"
-              >
-                {loadingAction && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                {pendingEntry.kind === 'create' ? 'Create Room' : 'Join Room'}
+                {loadingAction ? 'Entering Room...' : 'Skip'}
               </button>
             </div>
           </div>
