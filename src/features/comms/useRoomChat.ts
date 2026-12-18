@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSupabaseClient } from '@/lib/supabase/client';
+import { localDb } from '@/features/localRecords/localDb';
 import type { ChatMessage } from '@/lib/types/game';
 
 interface UseRoomChatOptions {
@@ -8,6 +9,35 @@ interface UseRoomChatOptions {
   currentMemberName: string;
   currentMemberAvatar: string;
   isOpen: boolean;
+}
+
+export function computeUnreadFromMessages(
+  messages: ChatMessage[],
+  currentMemberId: string,
+  lastReadAt: string | null,
+  lastReadMessageId: string | null
+): number {
+  const others = messages.filter((m) => m.memberId !== currentMemberId);
+  if (others.length === 0) return 0;
+  if (!lastReadAt && !lastReadMessageId) return others.length;
+
+  let startIdx = 0;
+  if (lastReadMessageId) {
+    const foundIdx = messages.findIndex((m) => m.id === lastReadMessageId);
+    if (foundIdx >= 0) startIdx = foundIdx + 1;
+  }
+
+  let count = 0;
+  for (let i = startIdx; i < messages.length; i++) {
+    const m = messages[i];
+    if (m.memberId === currentMemberId) continue;
+    if (lastReadMessageId && startIdx > 0) {
+      count += 1;
+    } else if (lastReadAt && m.createdAt > lastReadAt) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export function useRoomChat({
@@ -21,27 +51,64 @@ export function useRoomChat({
   const [unreadCount, setUnreadCount] = useState(0);
   const [hasNewMessage, setHasNewMessage] = useState(false);
   const isOpenRef = useRef(isOpen);
+  const countedIdsRef = useRef<Set<string>>(new Set());
+
+  const persistMarkAsRead = useCallback(
+    (targetRoomId: string, list: ChatMessage[]) => {
+      const latest = list[list.length - 1];
+      void localDb.saveChatReadState({
+        roomId: targetRoomId,
+        lastReadMessageId: latest?.id ?? null,
+        lastReadAt: latest?.createdAt ?? new Date().toISOString(),
+      });
+    },
+    []
+  );
 
   useEffect(() => {
     isOpenRef.current = isOpen;
     if (isOpen) {
       setUnreadCount(0);
       setHasNewMessage(false);
+      if (roomId) {
+        persistMarkAsRead(roomId, messages);
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, messages, persistMarkAsRead, roomId]);
 
-  const appendMessage = useCallback((msg: ChatMessage) => {
-    setMessages((prev) => {
-      if (prev.some((m) => m.id === msg.id)) return prev;
-      return [...prev, msg].slice(-150);
-    });
-    if (!isOpenRef.current && msg.memberId !== currentMemberId) {
-      setUnreadCount((c) => c + 1);
-      setHasNewMessage(true);
-    }
-  }, [currentMemberId]);
+  const appendMessage = useCallback(
+    (msg: ChatMessage) => {
+      let isDuplicate = false;
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) {
+          isDuplicate = true;
+          return prev;
+        }
+        return [...prev, msg].slice(-150);
+      });
+      if (isDuplicate || countedIdsRef.current.has(msg.id)) return;
+      countedIdsRef.current.add(msg.id);
+
+      if (msg.memberId === currentMemberId) return;
+
+      if (isOpenRef.current) {
+        if (roomId) {
+          void localDb.saveChatReadState({
+            roomId,
+            lastReadMessageId: msg.id,
+            lastReadAt: msg.createdAt,
+          });
+        }
+      } else {
+        setUnreadCount((c) => c + 1);
+        setHasNewMessage(true);
+      }
+    },
+    [currentMemberId, roomId]
+  );
 
   useEffect(() => {
+    countedIdsRef.current.clear();
     if (!roomId) {
       setMessages([]);
       setUnreadCount(0);
@@ -60,27 +127,44 @@ export function useRoomChat({
 
     let cancelled = false;
 
-    // Load recent room chat history
-    supabase
-      .from('chat_messages')
-      .select('id, room_id, member_id, sender_name, sender_avatar, message_text, created_at')
-      .eq('room_id', roomId)
-      .order('created_at', { ascending: true })
-      .limit(80)
-      .then(({ data }) => {
-        if (cancelled || !data) return;
-        setMessages(
-          data.map((row) => ({
-            id: row.id,
-            roomId: row.room_id,
-            memberId: row.member_id,
-            senderName: row.sender_name,
-            senderAvatar: row.sender_avatar,
-            text: row.message_text,
-            createdAt: row.created_at,
-          }))
+    // Load persisted read state + recent room chat history
+    Promise.all([
+      localDb.getChatReadState(roomId),
+      supabase
+        .from('chat_messages')
+        .select('id, room_id, member_id, sender_name, sender_avatar, message_text, created_at')
+        .eq('room_id', roomId)
+        .order('created_at', { ascending: true })
+        .limit(80),
+    ]).then(([readState, { data }]) => {
+      if (cancelled || !data) return;
+      const loaded: ChatMessage[] = data.map((row) => ({
+        id: row.id,
+        roomId: row.room_id,
+        memberId: row.member_id,
+        senderName: row.sender_name,
+        senderAvatar: row.sender_avatar,
+        text: row.message_text,
+        createdAt: row.created_at,
+      }));
+      for (const m of loaded) countedIdsRef.current.add(m.id);
+      setMessages(loaded);
+
+      if (isOpenRef.current) {
+        persistMarkAsRead(roomId, loaded);
+        setUnreadCount(0);
+        setHasNewMessage(false);
+      } else {
+        const unread = computeUnreadFromMessages(
+          loaded,
+          currentMemberId,
+          readState?.lastReadAt ?? null,
+          readState?.lastReadMessageId ?? null
         );
-      });
+        setUnreadCount(unread);
+        setHasNewMessage(unread > 0);
+      }
+    });
 
     // Subscribe to real-time inserts
     const channel = supabase

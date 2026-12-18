@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { Trophy, RotateCcw, LogOut, Flame, Shield, Award, Star, Loader2, Clock } from 'lucide-react';
+import { Trophy, RotateCcw, LogOut, Flame, Shield, Award, Star, Loader2, Clock, Share2 } from 'lucide-react';
 import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
+import { extractCompletedMatchRecord } from '@/features/localRecords/matchProcessor';
+import { shareOrDownloadResultsCard } from '@/features/localRecords/resultsCardGenerator';
 import type { RoomSnapshot } from '@/lib/transport/types';
 import type { LeaderboardEntry } from '@/lib/types/game';
 
@@ -32,6 +34,18 @@ export function VictoryScreen({
   onLeavePlayer,
 }: VictoryScreenProps) {
   const [stayingForReplay, setStayingForReplay] = useState(false);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
+
+  const handleShareCard = async () => {
+    const record = extractCompletedMatchRecord(snapshot, currentMemberId);
+    if (!record) return;
+    try {
+      const mode = await shareOrDownloadResultsCard(record);
+      setShareStatus(mode === 'shared' ? 'Results card shared!' : 'Results card saved!');
+    } catch {
+      setShareStatus('Unable to generate card.');
+    }
+  };
 
   const activeEligibleCount = snapshot.members.filter(
     (m) => m.connectionStatus !== 'removed_due_to_disconnect' && !m.isSpectator
@@ -223,6 +237,18 @@ export function VictoryScreen({
               </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => void handleShareCard()}
+            className="mt-3 w-full py-2.5 px-4 rounded-xl bg-[#1F2D3D] text-white text-xs font-extrabold flex items-center justify-center gap-2 hover:bg-[#2c3f55] transition-colors"
+          >
+            <Share2 className="w-4 h-4" />
+            Share Results Card
+          </button>
+          {shareStatus && (
+            <div className="mt-1.5 text-[11px] font-bold text-[#2F6F73] text-center">{shareStatus}</div>
+          )}
         </div>
       </div>
 

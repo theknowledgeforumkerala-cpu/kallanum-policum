@@ -12,6 +12,12 @@ import { MobileCommsDock } from '@/features/comms/MobileCommsDock';
 import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
 import { ConnectionBanner } from '@/features/comms/ConnectionBanner';
 import { VictoryScreen } from '@/features/game/VictoryScreen';
+import { useActivityNotifications } from '@/features/localRecords/useActivityNotifications';
+import { ActivityNotificationsBar } from '@/features/localRecords/ActivityNotificationsBar';
+import { MyRecordsModal } from '@/features/localRecords/MyRecordsModal';
+import { AchievementArtwork } from '@/features/localRecords/AchievementArtwork';
+import { processCompletedMatchLocally } from '@/features/localRecords/matchProcessor';
+import type { UnlockedAchievement } from '@/features/localRecords/localDb';
 import { loadSoundSettings, saveSoundSettings, type SoundSettingsState } from '@/features/audio/soundSettings';
 import { SupabaseTransport } from '@/lib/transport/supabaseTransport';
 import { getSupabaseClient } from '@/lib/supabase/client';
@@ -422,6 +428,9 @@ export default function StationeryGame() {
   const [copiedCode, setCopiedCode] = useState(false);
   const [selfieDataUrl, setSelfieDataUrl] = useState<string | null>(null);
   const [pendingEntry, setPendingEntry] = useState<{ kind: 'create' | 'join'; code?: string } | null>(null);
+  const [recordsOpen, setRecordsOpen] = useState(false);
+  const [achievementToast, setAchievementToast] = useState<UnlockedAchievement | null>(null);
+  const processedMatchIdsRef = useRef<Set<string>>(new Set());
 
   // Host setup state
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>(['police', 'thief', 'king', 'queen']);
@@ -702,6 +711,26 @@ export default function StationeryGame() {
       window.clearInterval(tickServer);
     };
   }, [snapshot?.countdown.status, snapshot?.roomCode]);
+
+  const {
+    toasts: activityToasts,
+    history: activityHistory,
+    dismissToast: dismissActivityToast,
+  } = useActivityNotifications(snapshot, memberId);
+
+  // Persist completed match locally into IndexedDB (idempotent per gameId)
+  useEffect(() => {
+    if (!snapshot || !memberId || snapshot.gameStatus !== 'completed' || !snapshot.gameId) return;
+    if (processedMatchIdsRef.current.has(snapshot.gameId)) return;
+    processedMatchIdsRef.current.add(snapshot.gameId);
+
+    void processCompletedMatchLocally(snapshot, memberId, displayName).then((res) => {
+      if (!res.alreadyProcessed && res.newlyUnlocked.length > 0) {
+        setAchievementToast(res.newlyUnlocked[0]);
+        window.setTimeout(() => setAchievementToast(null), 5500);
+      }
+    });
+  }, [displayName, memberId, snapshot]);
 
   // Determine current page from server snapshot
   const currentRound = snapshot?.currentRound ?? null;
@@ -1211,14 +1240,24 @@ export default function StationeryGame() {
             <div className="text-[10px] text-[#1F2D3D]/55 font-semibold">Audio-Only Multiplayer</div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowSoundModal(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 text-xs font-bold text-[#1F2D3D] shadow-sm hover:bg-[#F7F1E1] transition"
-        >
-          <Sliders className="w-3.5 h-3.5" />
-          Sound Settings
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setRecordsOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFFDF7] border border-[#C9972C]/50 text-xs font-bold text-[#1F2D3D] shadow-sm hover:bg-[#F7F1E1] transition"
+          >
+            <Trophy className="w-3.5 h-3.5 text-[#C9972C]" />
+            My Records
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSoundModal(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFFDF7] border border-[#1F2D3D]/15 text-xs font-bold text-[#1F2D3D] shadow-sm hover:bg-[#F7F1E1] transition"
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            Sound Settings
+          </button>
+        </div>
       </div>
 
       {noticeMsg && (
@@ -2304,6 +2343,23 @@ export default function StationeryGame() {
             <span className="px-2.5 py-1 rounded-full bg-[#1F2D3D]/10 text-[#1F2D3D] text-[11px] font-bold">
               {activeMembers.length}P
             </span>
+            <ActivityNotificationsBar
+              toasts={activityToasts}
+              history={activityHistory}
+              onDismissToast={dismissActivityToast}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                audio.playTap();
+                setRecordsOpen(true);
+              }}
+              className="p-2 rounded-full bg-[#F7F1E1] border border-[#C9972C]/40 text-[#1F2D3D] hover:bg-[#EFE7D3] btn-tactile"
+              title="My Records"
+              aria-label="My Records"
+            >
+              <Trophy className="w-4 h-4 text-[#C9972C]" />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -2884,6 +2940,31 @@ export default function StationeryGame() {
           </div>
         </div>
       )}
+
+      {achievementToast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm rounded-2xl bg-[#FFFDF7] border-2 border-[#C9972C] shadow-2xl p-3.5 flex items-center gap-3 animate-page">
+          <AchievementArtwork achievementId={achievementToast.id} unlocked size="sm" />
+          <div className="min-w-0 flex-1">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#B84A39]">
+              Achievement Unlocked
+            </div>
+            <div className="text-sm font-extrabold text-[#1F2D3D] truncate">
+              {achievementToast.name}
+            </div>
+            <div className="text-xs text-[#7A828C] truncate">{achievementToast.description}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAchievementToast(null)}
+            className="text-[#7A828C] hover:text-[#1F2D3D]"
+            aria-label="Dismiss achievement notification"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <MyRecordsModal open={recordsOpen} onClose={() => setRecordsOpen(false)} />
     </div>
   );
 }
