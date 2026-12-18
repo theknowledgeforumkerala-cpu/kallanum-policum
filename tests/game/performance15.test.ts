@@ -79,6 +79,7 @@ describe('15-Player Stress & Concurrency Verification', () => {
         else if (!suspectId) suspectId = memberIds[i];
       }
 
+      await transport.advanceInterrogation({ roomCode, memberId: policeId });
       await transport.submitPoliceGuess({
         roomCode,
         policeMemberId: policeId,

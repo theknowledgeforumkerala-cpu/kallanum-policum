@@ -74,6 +74,7 @@ describe('LocalDevTransport End-to-End 4-Player Game Cycle', () => {
         else if (!targetId) targetId = members[i];
       }
 
+      await api.advanceInterrogation({ roomCode, memberId: policeId });
       await api.submitPoliceGuess({
         roomCode,
         policeMemberId: policeId,

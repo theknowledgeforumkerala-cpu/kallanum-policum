@@ -81,18 +81,11 @@ Deno.serve(async (req) => {
       .is('picked_by_member_id', null);
 
     if ((remaining ?? 0) === 0) {
-      const { data: settings } = await admin
-        .from('game_settings')
-        .select('police_guess_timer_sec, discussion_timer_sec')
-        .eq('game_id', round.game_id)
-        .single();
-
-      const totalSec = (settings?.discussion_timer_sec ?? 0) + (settings?.police_guess_timer_sec ?? 30);
       await admin
         .from('rounds')
         .update({
-          phase: 'police_guess',
-          phase_deadline_at: new Date(Date.now() + totalSec * 1000).toISOString(),
+          phase: 'interrogation',
+          phase_deadline_at: new Date(Date.now() + 25 * 1000).toISOString(),
         })
         .eq('id', round.id);
     }

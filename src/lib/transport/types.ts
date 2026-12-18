@@ -9,6 +9,7 @@ import type {
   RoundPaperSlot,
   RoundState,
   ScoreRecord,
+  SuspicionSummary,
   TurnAction,
 } from '@/lib/types/game';
 
@@ -39,6 +40,7 @@ export interface RoomSnapshot {
     isPolice: boolean;
     isThief: boolean;
   }>;
+  suspicionSummary?: SuspicionSummary | null;
   events: GameEventRecord[];
   leaderboard: Record<string, LeaderboardEntry>;
 }
@@ -94,6 +96,11 @@ export interface GameTransport {
   }): Promise<RoomSnapshot>;
   revealRole(input: { roomCode: string; memberId: string }): Promise<RoomSnapshot>;
   advanceRound(input: { roomCode: string; actorMemberId: string }): Promise<RoomSnapshot>;
+  askInterrogation?(input: { roomCode: string; memberId: string; question: string }): Promise<RoomSnapshot>;
+  respondInterrogation?(input: { roomCode: string; memberId: string; responseText: string }): Promise<RoomSnapshot>;
+  advanceInterrogation?(input: { roomCode: string; memberId: string }): Promise<RoomSnapshot>;
+  submitSuspicion?(input: { roomCode: string; memberId: string; suspectedMemberId: string }): Promise<{ suspectedMemberId: string }>;
+  getMySuspicion?(input: { roomCode: string; memberId: string }): Promise<{ suspectedMemberId: string | null }>;
   muteMember?(input: { roomCode: string; actorMemberId: string; targetMemberId: string; muted: boolean }): Promise<RoomSnapshot>;
   kickMember?(input: { roomCode: string; actorMemberId: string; targetMemberId: string; reason: string }): Promise<RoomSnapshot>;
   closeRoom?(input: { roomCode: string; actorMemberId: string }): Promise<RoomSnapshot>;

@@ -142,6 +142,26 @@ export class SupabaseTransport implements GameTransport {
     return invokeFunction<RoomSnapshot>('advance-round', input);
   }
 
+  askInterrogation(input: { roomCode: string; memberId: string; question: string }) {
+    return invokeFunction<RoomSnapshot>('round-interrogation', { action: 'ask', ...input });
+  }
+
+  respondInterrogation(input: { roomCode: string; memberId: string; responseText: string }) {
+    return invokeFunction<RoomSnapshot>('round-interrogation', { action: 'respond', ...input });
+  }
+
+  advanceInterrogation(input: { roomCode: string; memberId: string }) {
+    return invokeFunction<RoomSnapshot>('round-interrogation', { action: 'advance', ...input });
+  }
+
+  submitSuspicion(input: { roomCode: string; memberId: string; suspectedMemberId: string }) {
+    return invokeFunction<{ suspectedMemberId: string }>('round-suspicion', { action: 'submit', ...input });
+  }
+
+  getMySuspicion(input: { roomCode: string; memberId: string }) {
+    return invokeFunction<{ suspectedMemberId: string | null }>('round-suspicion', { action: 'get', ...input });
+  }
+
   muteMember(input: { roomCode: string; actorMemberId: string; targetMemberId: string; muted: boolean }) {
     return invokeFunction<RoomSnapshot>('room-manage', { action: 'mute_member', ...input });
   }

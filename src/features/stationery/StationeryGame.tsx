@@ -12,6 +12,9 @@ import { MobileCommsDock } from '@/features/comms/MobileCommsDock';
 import { CharacterIllustration } from '@/features/characters/CharacterIllustration';
 import { ConnectionBanner } from '@/features/comms/ConnectionBanner';
 import { VictoryScreen } from '@/features/game/VictoryScreen';
+import { InterrogationPanel } from '@/features/game/InterrogationPanel';
+import { useLiveReactions } from '@/features/game/useLiveReactions';
+import { ReactionBar } from '@/features/game/ReactionBar';
 import { useActivityNotifications } from '@/features/localRecords/useActivityNotifications';
 import { ActivityNotificationsBar } from '@/features/localRecords/ActivityNotificationsBar';
 import { MyRecordsModal } from '@/features/localRecords/MyRecordsModal';
@@ -446,6 +449,7 @@ export default function StationeryGame() {
 
   // Gameplay UI state
   const [suspectedId, setSuspectedId] = useState<string | null>(null);
+  const [mySuspicionId, setMySuspicionId] = useState<string | null>(null);
   const [showGuessSelector, setShowGuessSelector] = useState(false);
   const [mySlipOpen, setMySlipOpen] = useState(false);
   const [penColIdx, setPenColIdx] = useState(0);
@@ -623,6 +627,9 @@ export default function StationeryGame() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'round_papers' }, () => {
         scheduleRefresh(code);
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'round_interrogation_responses' }, () => {
+        scheduleRefresh(code);
+      })
       .subscribe();
 
     const pollId = window.setInterval(() => {
@@ -745,6 +752,8 @@ export default function StationeryGame() {
         return 'gameplay';
       case 'picking':
         return 'picking';
+      case 'interrogation':
+        return 'interrogation';
       case 'police_guess':
         return 'popup';
       case 'public_reveal':
@@ -757,16 +766,60 @@ export default function StationeryGame() {
     }
   }, [currentRound, memberId, snapshot]);
 
-  // Horizontal pen-writing animation on Score Ledger
+  // Horizontal pen-writing animation on Score Ledger (respects reduced-motion)
   useEffect(() => {
     if (page !== 'ledger' || activeMembers.length === 0) return;
     if (penColIdx >= activeMembers.length) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      setPenColIdx(activeMembers.length);
+      return;
+    }
     const t = setTimeout(() => {
       audio.playPen();
       setPenColIdx((i) => i + 1);
     }, 480);
     return () => clearTimeout(t);
   }, [activeMembers.length, page, penColIdx]);
+
+  // Restore private suspicion on reconnect during interrogation, and clear on new round
+  const activeRoundId = currentRound?.id ?? null;
+  const activeRoundPhase = currentRound?.phase ?? null;
+  useEffect(() => {
+    setMySuspicionId(null);
+  }, [activeRoundId]);
+
+  useEffect(() => {
+    if (!snapshot?.roomCode || !memberId || activeRoundPhase !== 'interrogation') return;
+    transport
+      .getMySuspicion?.({ roomCode: snapshot.roomCode, memberId })
+      .then((res) => {
+        if (res?.suspectedMemberId) setMySuspicionId(res.suspectedMemberId);
+      })
+      .catch(() => {});
+  }, [activeRoundId, activeRoundPhase, memberId, snapshot?.roomCode]);
+
+  // Live Reactions hook
+  const {
+    reactions: liveReactions,
+    sendReaction: sendLiveReaction,
+    cooldownUntil: reactionCooldownUntil,
+  } = useLiveReactions(snapshot?.roomId, memberId);
+
+  const memberNameMap = useMemo(
+    () => new Map((snapshot?.members ?? []).map((m) => [m.id, m.displayName])),
+    [snapshot?.members]
+  );
+
+  // Interrogation / Phase deadline countdown tick (every 1s during interrogation)
+  useEffect(() => {
+    if (activeRoundPhase !== 'interrogation') return;
+    const t = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [activeRoundPhase]);
 
   // Derived helpers
   const me = useMemo(() => snapshot?.members.find((m) => m.id === memberId) ?? null, [memberId, snapshot?.members]);
@@ -1149,6 +1202,62 @@ export default function StationeryGame() {
       setErrorMsg(err instanceof Error ? err.message : 'Turn action failed.');
     } finally {
       actionLockRef.current = false;
+      setLoadingAction(null);
+    }
+  };
+
+  const handleAskInterrogation = async (question: string) => {
+    if (!snapshot || !memberId || !transport.askInterrogation) return;
+    setLoadingAction('interrogation_ask');
+    try {
+      const updated = await transport.askInterrogation({ roomCode: snapshot.roomCode, memberId, question });
+      audio.playPaper();
+      setSnapshot(updated);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not submit question.');
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handleRespondInterrogation = async (responseText: string) => {
+    if (!snapshot || !memberId || !transport.respondInterrogation) return;
+    setLoadingAction('interrogation_respond');
+    try {
+      const updated = await transport.respondInterrogation({ roomCode: snapshot.roomCode, memberId, responseText });
+      audio.playTap();
+      setSnapshot(updated);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not submit response.');
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handleAdvanceInterrogation = async () => {
+    if (!snapshot || !memberId || !transport.advanceInterrogation) return;
+    setLoadingAction('interrogation_advance');
+    try {
+      const updated = await transport.advanceInterrogation({ roomCode: snapshot.roomCode, memberId });
+      audio.playPaper();
+      setSnapshot(updated);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not proceed to guess.');
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const handleSubmitSuspicion = async (suspectedMemberId: string) => {
+    if (!snapshot || !memberId || !transport.submitSuspicion) return;
+    setLoadingAction('suspicion');
+    try {
+      const res = await transport.submitSuspicion({ roomCode: snapshot.roomCode, memberId, suspectedMemberId });
+      audio.playTap();
+      setMySuspicionId(res.suspectedMemberId);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not save suspicion.');
+    } finally {
       setLoadingAction(null);
     }
   };
@@ -2017,6 +2126,13 @@ export default function StationeryGame() {
         <div className="bg-[#FFFDF7] border border-[#B84A39]/35 rounded-2xl p-3 text-center mb-4 max-w-md mx-auto w-full">
           <div className="text-[10px] font-bold uppercase tracking-wider text-[#B84A39]">Confirmed Police Suspect</div>
           <div className="text-base font-extrabold text-[#1F2D3D]">{suspectMember?.displayName || 'No Guess'}</div>
+          {snapshot.suspicionSummary &&
+            snapshot.suspicionSummary.totalVotes > 0 &&
+            revealedList.some((r) => r.isThief) && (
+              <div className="mt-1.5 pt-1.5 border-t border-dashed border-[#1F2D3D]/15 text-[11px] font-bold text-[#2F6F73]">
+                Suspicion Board: {snapshot.suspicionSummary.correctCount} of {snapshot.suspicionSummary.totalVotes} players spotted the Thief
+              </div>
+            )}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 flex-1 content-start overflow-y-auto pr-0.5">
@@ -2144,8 +2260,38 @@ export default function StationeryGame() {
                   </div>
                 </div>
               </div>
-              <BookOpen className="w-5 h-5 text-[#2F6F73] shrink-0" />
+              <div className="flex items-center gap-2 shrink-0">
+                {penColIdx < orderedMembers.length && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audio.playPaper();
+                      setPenColIdx(orderedMembers.length);
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-[#F7F1E1] border border-[#1F2D3D]/20 text-[10px] font-extrabold text-[#1F2D3D] hover:bg-[#EFE7D3] transition"
+                  >
+                    Skip Animation
+                  </button>
+                )}
+                <BookOpen className="w-5 h-5 text-[#2F6F73] shrink-0" />
+              </div>
             </div>
+
+            {snapshot.suspicionSummary && snapshot.suspicionSummary.totalVotes > 0 && (
+              <div className="pl-11 pr-4 py-1.5 bg-[#FAF5E8]/80 border-b border-[#1F2D3D]/10 text-[11px] font-bold text-[#2F6F73] flex flex-wrap items-center gap-2">
+                <span>
+                  Suspicion Board: {snapshot.suspicionSummary.correctCount} / {snapshot.suspicionSummary.totalVotes} spotted the Thief
+                </span>
+                {snapshot.suspicionSummary.correctCount > 0 && (
+                  <span className="text-[#1F2D3D]/70 font-semibold">
+                    ({snapshot.suspicionSummary.predictions
+                      .filter((p) => p.isCorrect)
+                      .map((p) => memberNameMap.get(p.voterMemberId) ?? 'Player')
+                      .join(', ')})
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="pl-9 pr-2 flex-1 overflow-x-auto overflow-y-auto relative">
               <table className="w-full border-collapse text-left min-w-max">
@@ -2399,6 +2545,30 @@ export default function StationeryGame() {
         {page === 'lobby' && renderLobby()}
         {page === 'gameplay' && renderGameplay()}
         {page === 'picking' && renderPicking()}
+        {page === 'interrogation' && snapshot && currentRound && me && (
+          <InterrogationPanel
+            round={currentRound}
+            me={me}
+            activeMembers={activeMembers}
+            mySecretRole={mySecretRole}
+            mySlipOpen={mySlipOpen}
+            onOpenSlip={() => {
+              audio.playChime(true);
+              setMySlipOpen(true);
+            }}
+            mySuspicionId={mySuspicionId}
+            secondsRemaining={
+              currentRound.phaseDeadlineAt
+                ? Math.max(0, Math.ceil((Date.parse(currentRound.phaseDeadlineAt) - nowMs) / 1000))
+                : null
+            }
+            loadingAction={loadingAction}
+            onAskQuestion={(q) => void handleAskInterrogation(q)}
+            onRespond={(r) => void handleRespondInterrogation(r)}
+            onSubmitSuspicion={(id) => void handleSubmitSuspicion(id)}
+            onProceedToGuess={() => void handleAdvanceInterrogation()}
+          />
+        )}
         {page === 'popup' && renderPopup()}
         {page === 'reveal' && renderReveal()}
         {page === 'ledger' && renderLedger()}
@@ -2411,6 +2581,16 @@ export default function StationeryGame() {
             onPlayAgain={() => void handlePlayAgain()}
             onStopAndExitHost={() => setShowCloseRoomModal(true)}
             onLeavePlayer={() => void handleLeaveRoom()}
+          />
+        )}
+        {['gameplay', 'picking', 'interrogation', 'popup', 'reveal', 'ledger'].includes(page) && snapshot && me && (
+          <ReactionBar
+            reactions={liveReactions}
+            memberNames={memberNameMap}
+            cooldownUntil={reactionCooldownUntil}
+            onReact={(kind) => {
+              if (sendLiveReaction(kind)) audio.playTap();
+            }}
           />
         )}
       </main>

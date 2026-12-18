@@ -27,6 +27,7 @@ interface InternalRoomState {
   snapshot: RoomSnapshot;
   paperSecrets: Map<number, GameRole>;
   assignments: Map<string, { role: GameRole; revealedAt: string | null }>;
+  suspicions: Map<string, string>;
 }
 
 /**
@@ -137,6 +138,7 @@ export class LocalDevTransport implements GameTransport {
       snapshot,
       paperSecrets: new Map(),
       assignments: new Map(),
+      suspicions: new Map(),
     });
 
     return { roomCode, memberId: hostId, snapshot: structuredClone(snapshot) };
@@ -493,7 +495,9 @@ export class LocalDevTransport implements GameTransport {
     state.snapshot.currentRoundNumber = plan.nextRoundNumber;
     state.paperSecrets.clear();
     state.assignments.clear();
+    state.suspicions.clear();
     state.snapshot.papers = [];
+    state.snapshot.suspicionSummary = null;
 
     const round: RoundState = {
       id: this.nextId('round'),
@@ -509,6 +513,12 @@ export class LocalDevTransport implements GameTransport {
       guessOutcome: null,
       isPausedForDisconnect: false,
       pausedReason: null,
+      interrogation: {
+        question: null,
+        askedByMemberId: null,
+        askedAt: null,
+        responses: [],
+      },
     };
     state.snapshot.currentRound = round;
   }
@@ -562,10 +572,84 @@ export class LocalDevTransport implements GameTransport {
       state.snapshot.papers.some((p) => p.pickedByMemberId === m.id)
     );
     if (allPicked) {
-      round.phase = 'police_guess';
+      round.phase = 'interrogation';
+      round.phaseDeadlineAt = new Date(Date.now() + 25_000).toISOString();
+      round.interrogation = {
+        question: null,
+        askedByMemberId: null,
+        askedAt: null,
+        responses: [],
+      };
     }
 
     return { snapshot: structuredClone(state.snapshot), mySecretRole: structuredClone(secretRole) };
+  }
+
+  async askInterrogation(input: { roomCode: string; memberId: string; question: string }) {
+    const state = this.getRoom(input.roomCode);
+    const round = state.snapshot.currentRound;
+    if (!round || round.phase !== 'interrogation') throw new Error('Not in interrogation phase.');
+    if (round.policeMemberId !== input.memberId) throw new Error('Only Police can ask.');
+    if (round.interrogation?.question) throw new Error('Question already submitted.');
+    const q = input.question.trim().slice(0, 120);
+    if (!q) throw new Error('Question cannot be empty.');
+    round.interrogation = {
+      question: q,
+      askedByMemberId: input.memberId,
+      askedAt: new Date().toISOString(),
+      responses: round.interrogation?.responses ?? [],
+    };
+    return structuredClone(state.snapshot);
+  }
+
+  async respondInterrogation(input: { roomCode: string; memberId: string; responseText: string }) {
+    const state = this.getRoom(input.roomCode);
+    const round = state.snapshot.currentRound;
+    if (!round || round.phase !== 'interrogation') throw new Error('Not in interrogation phase.');
+    if (round.policeMemberId === input.memberId) throw new Error('Police cannot respond.');
+    const existing = round.interrogation?.responses ?? [];
+    if (existing.some((r) => r.memberId === input.memberId)) throw new Error('Already responded.');
+    const text = input.responseText.trim().slice(0, 120);
+    if (!text) throw new Error('Response cannot be empty.');
+    round.interrogation = {
+      question: round.interrogation?.question ?? null,
+      askedByMemberId: round.interrogation?.askedByMemberId ?? null,
+      askedAt: round.interrogation?.askedAt ?? null,
+      responses: [...existing, { memberId: input.memberId, responseText: text, createdAt: new Date().toISOString() }],
+    };
+    return structuredClone(state.snapshot);
+  }
+
+  async advanceInterrogation(input: { roomCode: string; memberId: string; nowMs?: number }) {
+    const state = this.getRoom(input.roomCode);
+    const round = state.snapshot.currentRound;
+    if (!round) throw new Error('No active round.');
+    if (round.phase !== 'interrogation') return structuredClone(state.snapshot);
+    const nowMs = input.nowMs ?? Date.now();
+    const expired = round.phaseDeadlineAt ? nowMs >= Date.parse(round.phaseDeadlineAt) : false;
+    if (round.policeMemberId !== input.memberId && !expired) {
+      throw new Error('Only Police can proceed early.');
+    }
+    round.phase = 'police_guess';
+    round.phaseDeadlineAt = new Date(nowMs + state.snapshot.settings.policeGuessTimerSec * 1000).toISOString();
+    return structuredClone(state.snapshot);
+  }
+
+  async submitSuspicion(input: { roomCode: string; memberId: string; suspectedMemberId: string }) {
+    const state = this.getRoom(input.roomCode);
+    const round = state.snapshot.currentRound;
+    if (!round || round.phase !== 'interrogation') throw new Error('Suspicion board is locked.');
+    if (round.policeMemberId === input.memberId) throw new Error('Police cannot submit suspicion.');
+    if (!input.suspectedMemberId || input.suspectedMemberId === input.memberId) {
+      throw new Error('Select another player.');
+    }
+    state.suspicions.set(input.memberId, input.suspectedMemberId);
+    return { suspectedMemberId: input.suspectedMemberId };
+  }
+
+  async getMySuspicion(input: { roomCode: string; memberId: string }) {
+    const state = this.getRoom(input.roomCode);
+    return { suspectedMemberId: state.suspicions.get(input.memberId) ?? null };
   }
 
   async submitPoliceGuess(input: {
@@ -584,6 +668,26 @@ export class LocalDevTransport implements GameTransport {
     round.policeGuessMemberId = input.guessedMemberId;
     round.guessOutcome = guessedAssignment?.role.isThief ? 'correct' : 'wrong';
     round.phase = 'public_reveal';
+
+    let thiefMemberId: string | null = null;
+    for (const [mId, a] of state.assignments.entries()) {
+      if (a.role.isThief) {
+        thiefMemberId = mId;
+        break;
+      }
+    }
+    const predictions = Array.from(state.suspicions.entries()).map(([voterMemberId, suspectedMemberId]) => ({
+      voterMemberId,
+      suspectedMemberId,
+      isCorrect: Boolean(thiefMemberId && suspectedMemberId === thiefMemberId),
+    }));
+    state.snapshot.suspicionSummary = {
+      totalVotes: predictions.length,
+      correctCount: predictions.filter((p) => p.isCorrect).length,
+      thiefMemberId,
+      predictions,
+    };
+
     return structuredClone(state.snapshot);
   }
 

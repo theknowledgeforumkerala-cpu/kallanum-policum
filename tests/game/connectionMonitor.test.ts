@@ -141,6 +141,7 @@ describe('Connection Monitoring, Reconnection Grace Period & Auto Removal', () =
       if (res.mySecretRole.isPolice) policeId = members[i];
       else if (!targetId) targetId = members[i];
     }
+    await api.advanceInterrogation({ roomCode, memberId: policeId });
     await api.submitPoliceGuess({ roomCode, policeMemberId: policeId, guessedMemberId: targetId });
     for (const m of members) {
       snap = await api.revealRole({ roomCode, memberId: m });

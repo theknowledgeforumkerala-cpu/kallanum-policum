@@ -19,10 +19,42 @@ export type GameStatus =
 export type RoundPhase =
   | 'fold_shake_drop'
   | 'picking'
+  | 'interrogation'
   | 'police_guess'
   | 'public_reveal'
   | 'scoring'
   | 'completed';
+
+export type ReactionKind =
+  | 'suspicious'
+  | 'shocked'
+  | 'laughing'
+  | 'innocent'
+  | 'applause';
+
+export interface InterrogationResponse {
+  memberId: string;
+  responseText: string;
+  createdAt: string;
+}
+
+export interface InterrogationState {
+  question: string | null;
+  askedByMemberId: string | null;
+  askedAt: string | null;
+  responses: InterrogationResponse[];
+}
+
+export interface SuspicionSummary {
+  totalVotes: number;
+  correctCount: number;
+  thiefMemberId: string | null;
+  predictions: Array<{
+    voterMemberId: string;
+    suspectedMemberId: string;
+    isCorrect: boolean;
+  }>;
+}
 
 export type FoldState = 'idle' | 'folded' | 'shaken' | 'dropped';
 export type TurnAction = 'fold' | 'shake' | 'drop';
@@ -99,6 +131,7 @@ export interface RoundState {
   guessOutcome: GuessOutcome;
   isPausedForDisconnect: boolean;
   pausedReason: string | null;
+  interrogation?: InterrogationState | null;
 }
 
 export interface CountdownSnapshot {
