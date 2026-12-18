@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
     }
 
     const admin = createAdminClient();
-    const { action, roomCode, roomId: rawRoomId, memberId } = await req.json();
+    const { action, roomCode, roomId: rawRoomId, memberId, isBackgrounded } = await req.json();
 
     let roomId = rawRoomId;
     if (!roomId && roomCode) {
@@ -67,27 +67,43 @@ Deno.serve(async (req) => {
         member.connection_status === 'disconnected' ||
         member.connection_status === 'reconnecting';
 
+      const nowIso = new Date().toISOString();
       await admin
         .from('room_members')
         .update({
           connection_status: 'connected',
           is_connected: true,
-          last_heartbeat_at: new Date().toISOString(),
+          is_backgrounded: Boolean(isBackgrounded),
+          backgrounded_at: isBackgrounded ? nowIso : null,
+          last_heartbeat_at: nowIso,
           missed_heartbeats: 0,
           disconnected_at: null,
           grace_expires_at: null,
         })
         .eq('id', memberId);
 
+      await admin
+        .from('rooms')
+        .update({ last_activity_at: nowIso, empty_since: null })
+        .eq('id', roomId);
+
       if (wasDisconnected) {
         const { data: activeGame } = await admin
           .from('games')
-          .select('id')
+          .select('id, current_round_number')
           .eq('room_id', roomId)
           .in('status', ['start_countdown', 'ready_locked', 'in_progress'])
           .maybeSingle();
 
         if (activeGame) {
+          await admin
+            .from('rounds')
+            .update({ is_paused_for_disconnect: false, paused_reason: null })
+            .eq('game_id', activeGame.id)
+            .eq('round_number', activeGame.current_round_number)
+            .eq('folder_member_id', memberId)
+            .eq('is_paused_for_disconnect', true);
+
           await admin.from('game_events').insert({
             game_id: activeGame.id,
             actor_member_id: memberId,
@@ -103,11 +119,43 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === 'disconnect') {
+      const authCheck = await authenticateMember(admin, req, roomId, memberId);
+      if (authCheck.error) {
+        return new Response(JSON.stringify({ error: authCheck.error }), {
+          status: authCheck.status ?? 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const now = Date.now();
+      const nowIso = new Date(now).toISOString();
+      const graceExpires = new Date(now + 60_000).toISOString();
+
+      await admin
+        .from('room_members')
+        .update({
+          connection_status: 'disconnected',
+          is_connected: false,
+          disconnected_at: nowIso,
+          grace_expires_at: graceExpires,
+        })
+        .eq('id', memberId)
+        .eq('room_id', roomId)
+        .neq('connection_status', 'removed_due_to_disconnect');
+
+      const snapshot = await buildRoomSnapshot(admin, roomId);
+      return new Response(JSON.stringify(snapshot), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     if (action === 'tick') {
       const { error: rpcErr } = await admin.rpc('rpc_tick_connections', {
         p_room_id: roomId,
         p_timeout_sec: 15,
         p_grace_sec: 60,
+        p_lobby_background_timeout_sec: 600,
       });
       if (!rpcErr) {
         const snapshot = await buildRoomSnapshot(admin, roomId);

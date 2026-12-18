@@ -2,6 +2,9 @@ import type { RoomMember } from '@/lib/types/game';
 
 export const DEFAULT_HEARTBEAT_TIMEOUT_SEC = 12;
 export const DEFAULT_RECONNECT_GRACE_SEC = 60;
+export const DEFAULT_LOBBY_BACKGROUND_TIMEOUT_SEC = 600;
+export const EMPTY_ROOM_EXPIRE_MS = 10 * 60 * 1000;
+export const WAITING_ROOM_EXPIRE_MS = 15 * 60 * 1000;
 
 export type ConnectionTransition =
   | 'none'
@@ -12,7 +15,13 @@ export type ConnectionTransition =
 export function evaluateConnectionTick(
   member: RoomMember,
   nowMs: number,
-  settings: { heartbeatTimeoutSec: number; reconnectGraceSec: number }
+  settings: {
+    heartbeatTimeoutSec: number;
+    reconnectGraceSec: number;
+    isLobby?: boolean;
+    isBackgrounded?: boolean;
+    lobbyBackgroundTimeoutSec?: number;
+  }
 ): { member: RoomMember; transition: ConnectionTransition } {
   if (member.connectionStatus === 'removed_due_to_disconnect' || member.isSpectator) {
     return { member, transition: 'none' };
@@ -37,7 +46,11 @@ export function evaluateConnectionTick(
 
   const lastMs = Date.parse(member.lastHeartbeatAt);
   const elapsedMs = Math.max(0, nowMs - lastMs);
-  const disconnectMs = settings.heartbeatTimeoutSec * 1000;
+  const effectiveTimeoutSec =
+    settings.isLobby && settings.isBackgrounded
+      ? (settings.lobbyBackgroundTimeoutSec ?? DEFAULT_LOBBY_BACKGROUND_TIMEOUT_SEC)
+      : settings.heartbeatTimeoutSec;
+  const disconnectMs = effectiveTimeoutSec * 1000;
   const unstableMs = disconnectMs / 2;
 
   if (elapsedMs >= disconnectMs) {
@@ -104,4 +117,50 @@ export function getPlayerConnectionLabel(
     return member.id === viewerMemberId ? 'Reconnecting...' : 'Connection Lost';
   }
   return 'Connected';
+}
+
+export type RoomExpirationReason =
+  | 'expired_empty'
+  | 'expired_no_players_joined'
+  | 'expired_inactive'
+  | null;
+
+export function evaluateRoomExpiration(input: {
+  isClosed: boolean;
+  isLobby: boolean;
+  completedGamesCount: number;
+  activeMembersCount: number;
+  connectedMembersCount: number;
+  createdAtMs: number;
+  emptySinceMs: number | null;
+  lastActivityAtMs: number;
+  nowMs: number;
+}): RoomExpirationReason {
+  if (input.isClosed) return null;
+
+  if (input.activeMembersCount === 0) {
+    if (input.emptySinceMs !== null && input.nowMs >= input.emptySinceMs + EMPTY_ROOM_EXPIRE_MS) {
+      return 'expired_empty';
+    }
+    return null;
+  }
+
+  if (
+    input.activeMembersCount === 1 &&
+    input.completedGamesCount === 0 &&
+    input.isLobby &&
+    input.nowMs >= input.createdAtMs + EMPTY_ROOM_EXPIRE_MS
+  ) {
+    return 'expired_no_players_joined';
+  }
+
+  if (
+    input.isLobby &&
+    input.connectedMembersCount === 0 &&
+    input.nowMs >= input.lastActivityAtMs + WAITING_ROOM_EXPIRE_MS
+  ) {
+    return 'expired_inactive';
+  }
+
+  return null;
 }

@@ -82,8 +82,36 @@ export class SupabaseTransport implements GameTransport {
     return invokeFunction<RoomSnapshot>('game-control', { action: 'tick_countdown', ...input });
   }
 
-  sendHeartbeat(input: { roomCode: string; memberId: string }) {
+  sendHeartbeat(input: { roomCode: string; memberId: string; isBackgrounded?: boolean }) {
     return invokeFunction<RoomSnapshot>('connection-heartbeat', { action: 'heartbeat', ...input });
+  }
+
+  async notifyDisconnect(input: { roomCode: string; memberId: string }) {
+    try {
+      const client = await ensureAuthSession();
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+      const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+      if (!token || !supabaseUrl || !anonKey) return;
+
+      void fetch(`${supabaseUrl}/functions/v1/connection-heartbeat`, {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          apikey: anonKey,
+        },
+        body: JSON.stringify({
+          action: 'disconnect',
+          roomCode: input.roomCode,
+          memberId: input.memberId,
+        }),
+      });
+    } catch {
+      // Best-effort keepalive on pagehide
+    }
   }
 
   tickConnections(input: { roomCode: string }) {

@@ -90,6 +90,7 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
+      await admin.rpc('rpc_expire_stale_rooms', { p_room_id: room.id }).catch(() => {});
       const snapshot = await buildRoomSnapshot(admin, room.id);
       return new Response(JSON.stringify(snapshot), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -128,20 +129,32 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'create') {
-      const roomCode = generateRoomCode();
       const maxPlayers = Math.min(15, Math.max(4, Number(body.maxPlayers ?? 15)));
+      let roomCode = '';
+      let room: any = null;
+      let roomErr: any = null;
 
-      const { data: room, error: roomErr } = await admin
-        .from('rooms')
-        .insert({
-          code: roomCode,
-          name: body.roomName?.trim() || 'കുടുംബ റൂം',
-          privacy: body.privacy === 'family' ? 'family' : 'private',
-          max_players: maxPlayers,
-        })
-        .select('*')
-        .single();
-      if (roomErr) throw roomErr;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        roomCode = generateRoomCode();
+        const res = await admin
+          .from('rooms')
+          .insert({
+            code: roomCode,
+            name: body.roomName?.trim() || 'കുടുംബ റൂം',
+            privacy: body.privacy === 'family' ? 'family' : 'private',
+            max_players: maxPlayers,
+          })
+          .select('*')
+          .single();
+        if (!res.error && res.data) {
+          room = res.data;
+          roomErr = null;
+          break;
+        }
+        roomErr = res.error;
+        if (res.error?.code !== '23505') break;
+      }
+      if (roomErr || !room) throw roomErr ?? new Error('Failed to generate unique room code');
 
       const { data: hostMember, error: memErr } = await admin
         .from('room_members')
@@ -197,6 +210,39 @@ Deno.serve(async (req) => {
             status: 403,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           }
+        );
+      }
+
+      // Atomic server-side join via PostgreSQL RPC (handles expiry, lock, and last-slot race conditions)
+      const { data: rpcJoin, error: rpcJoinErr } = await admin.rpc('rpc_join_room', {
+        p_room_id: room.id,
+        p_profile_id: profile.id,
+      });
+      if (!rpcJoinErr && Array.isArray(rpcJoin) && rpcJoin[0]) {
+        const res = rpcJoin[0];
+        if (!res.ok) {
+          const statusMap: Record<string, number> = {
+            NOT_FOUND: 404,
+            ROOM_CLOSED: 403,
+            REMOVED: 403,
+            JOIN_LOCKED: 403,
+            ROOM_FULL: 409,
+          };
+          return new Response(JSON.stringify({ error: res.error_message || 'Unable to join room.' }), {
+            status: statusMap[res.error_code] ?? 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const snapshot = await buildRoomSnapshot(admin, room.id);
+        return new Response(
+          JSON.stringify({
+            roomCode: room.code,
+            roomId: room.id,
+            memberId: res.member_id,
+            gameId: res.game_id,
+            snapshot,
+          }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
 

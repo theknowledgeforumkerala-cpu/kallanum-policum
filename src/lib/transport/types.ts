@@ -69,7 +69,13 @@ export interface GameTransport {
     nowMs?: number;
   }): Promise<RoomSnapshot>;
   tickCountdown(input: { roomCode: string; nowMs?: number }): Promise<RoomSnapshot>;
-  sendHeartbeat(input: { roomCode: string; memberId: string; nowMs?: number }): Promise<RoomSnapshot>;
+  sendHeartbeat(input: {
+    roomCode: string;
+    memberId: string;
+    isBackgrounded?: boolean;
+    nowMs?: number;
+  }): Promise<RoomSnapshot>;
+  notifyDisconnect?(input: { roomCode: string; memberId: string }): Promise<void>;
   tickConnections(input: { roomCode: string; nowMs?: number }): Promise<RoomSnapshot>;
   performTurnAction(input: {
     roomCode: string;

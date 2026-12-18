@@ -482,6 +482,39 @@ export function useAudioVoiceChat({
     }
   }, []);
 
+  // Recover audio output on tab resume and handle Bluetooth/headphone device switching
+  useEffect(() => {
+    if (!enabled) return;
+
+    const handleVisibility = () => {
+      if (!document.hidden && speakerOnRef.current) {
+        void unlockAudio();
+      }
+    };
+
+    const handleDeviceChange = () => {
+      if (roomRef.current && micOnRef.current) {
+        void roomRef.current.localParticipant
+          .setMicrophoneEnabled(true, {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          })
+          .catch(() => {});
+      }
+      if (speakerOnRef.current) {
+        void unlockAudio();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    navigator.mediaDevices?.addEventListener?.('devicechange', handleDeviceChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      navigator.mediaDevices?.removeEventListener?.('devicechange', handleDeviceChange);
+    };
+  }, [enabled, unlockAudio]);
+
   const toggleMic = useCallback(async () => {
     if (isHostMuted) return; // Server-enforced host mute cannot be bypassed locally
     const next = !micOn;

@@ -628,9 +628,10 @@ export default function StationeryGame() {
     };
   }, [refreshSnapshot, scheduleRefresh, snapshot?.gameId, snapshot?.roomCode, snapshot?.roomId]);
 
-  // Server-authoritative heartbeat & host connection tick
+  // Server-authoritative heartbeat, background visibility, pagehide disconnect, & connection tick
   useEffect(() => {
     if (!snapshot?.roomCode || !memberId) return;
+    const roomCode = snapshot.roomCode;
     const isHost = memberId === snapshot.hostMemberId;
     const applySnap = (snap: RoomSnapshot) => {
       setSnapshot((prev) => {
@@ -645,14 +646,46 @@ export default function StationeryGame() {
         };
       });
     };
+
+    let tickCounter = 0;
     const id = window.setInterval(() => {
-      transport.sendHeartbeat({ roomCode: snapshot.roomCode, memberId }).then(applySnap).catch(() => {});
-      if (isHost) {
-        transport.tickConnections({ roomCode: snapshot.roomCode }).then(applySnap).catch(() => {});
+      tickCounter += 1;
+      const isBackgrounded = typeof document !== 'undefined' ? document.hidden : false;
+      transport.sendHeartbeat({ roomCode, memberId, isBackgrounded }).then(applySnap).catch(() => {});
+      // Host ticks every 5s; non-host members tick every 10s so Host disconnect is still detected & promoted
+      if (isHost || tickCounter % 2 === 0) {
+        transport.tickConnections({ roomCode }).then(applySnap).catch(() => {});
       }
     }, 5000);
-    return () => window.clearInterval(id);
-  }, [memberId, snapshot?.hostMemberId, snapshot?.roomCode]);
+
+    const handleVisibility = () => {
+      const hidden = document.hidden;
+      transport.sendHeartbeat({ roomCode, memberId, isBackgrounded: hidden }).then(applySnap).catch(() => {});
+      if (!hidden) {
+        void refreshSnapshot(roomCode);
+      }
+    };
+
+    const handleOnline = () => {
+      transport.sendHeartbeat({ roomCode, memberId, isBackgrounded: false }).then(applySnap).catch(() => {});
+      void refreshSnapshot(roomCode);
+    };
+
+    const handlePageHide = () => {
+      void transport.notifyDisconnect?.({ roomCode, memberId });
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [memberId, refreshSnapshot, snapshot?.hostMemberId, snapshot?.roomCode]);
 
   // Server-authoritative countdown ticker
   useEffect(() => {

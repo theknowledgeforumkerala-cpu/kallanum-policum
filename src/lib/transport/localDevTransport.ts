@@ -151,6 +151,10 @@ export class LocalDevTransport implements GameTransport {
     const state = this.getRoom(input.roomCode);
     const nowMs = input.nowMs ?? Date.now();
 
+    if (state.snapshot.isRoomClosed) {
+      throw new Error('This room has been closed by the Host. Please create a new room.');
+    }
+
     if (input.profileId) {
       const existingRemoved = state.snapshot.members.find(
         (m) => m.profileId === input.profileId && m.connectionStatus === 'removed_due_to_disconnect'
@@ -187,6 +191,23 @@ export class LocalDevTransport implements GameTransport {
 
     state.snapshot.settings.audioMode = resolveAudioMode();
     return { memberId, snapshot: structuredClone(state.snapshot) };
+  }
+
+  async closeRoom(input: { roomCode: string; actorMemberId: string }) {
+    const state = this.getRoom(input.roomCode);
+    if (state.snapshot.hostMemberId !== input.actorMemberId) {
+      throw new Error('Only the Host can close the room.');
+    }
+    state.snapshot.isRoomClosed = true;
+    const nowIso = new Date().toISOString();
+    state.snapshot.members = state.snapshot.members.map((m) => ({
+      ...m,
+      connectionStatus: 'removed_due_to_disconnect',
+      isConnected: false,
+      removedAt: nowIso,
+      removalReason: 'host_closed_room',
+    }));
+    return structuredClone(state.snapshot);
   }
 
   async getSnapshot(input: { roomCode: string }) {
